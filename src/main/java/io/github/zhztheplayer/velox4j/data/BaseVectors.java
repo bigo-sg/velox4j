@@ -35,22 +35,33 @@ public class BaseVectors {
     return jniApi.createEmptyBaseVector(type);
   }
 
-  public static String serializeOne(BaseVector vector) {
+  public static byte[] serializeOne(BaseVector vector) {
     return StaticJniApi.get().baseVectorSerialize(List.of(vector));
   }
 
-  public BaseVector deserializeOne(String serialized) {
+  public BaseVector deserializeOne(byte[] serialized) {
     final List<BaseVector> vectors = jniApi.baseVectorDeserialize(serialized);
     Preconditions.checkState(
         vectors.size() == 1, "Expected one vector, but got %s", vectors.size());
     return vectors.get(0);
   }
 
-  public static String serializeAll(List<? extends BaseVector> vectors) {
+  public static byte[] serializeAll(List<? extends BaseVector> vectors) {
     return StaticJniApi.get().baseVectorSerialize(vectors);
   }
 
-  public List<BaseVector> deserializeAll(String serialized) {
+  // The legacy (VectorSaver) encoding, only for vector payloads embedded in
+  // plan JSON: velox core's own create() methods read those fields and
+  // expect this format.
+  public static byte[] serializeLegacyOne(BaseVector vector) {
+    return StaticJniApi.get().baseVectorSerializeLegacy(List.of(vector));
+  }
+
+  public static byte[] serializeLegacyAll(List<? extends BaseVector> vectors) {
+    return StaticJniApi.get().baseVectorSerializeLegacy(vectors);
+  }
+
+  public List<BaseVector> deserializeAll(byte[] serialized) {
     return jniApi.baseVectorDeserialize(serialized);
   }
 }
