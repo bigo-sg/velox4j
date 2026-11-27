@@ -20,8 +20,8 @@
 #include <folly/json/dynamic.h>
 #include <folly/json/json.h>
 #include <glog/logging.h>
-#include <velox/experimental/stateful/state/RocksDBStateBackend.h>
 #include <velox/experimental/stateful/state/StateBackend.h>
+#include <velox/experimental/stateful/state/rocksdb/RocksDBStateBackend.h>
 #include <exception>
 #include <string>
 #include <utility>
