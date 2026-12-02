@@ -16,6 +16,7 @@
 */
 package io.github.zhztheplayer.velox4j.data;
 
+import java.util.Base64;
 import java.util.List;
 
 import org.apache.arrow.memory.BufferAllocator;
@@ -58,7 +59,8 @@ public final class BaseVectorTests {
 
   public static RowVector newSampleRowVector(Session session) {
     final String serialized = ResourceTests.readResourceAsString("vector/rowvector-1.b64");
-    final BaseVector deserialized = session.baseVectorOps().deserializeOne(serialized);
+    final byte[] bytes = Base64.getDecoder().decode(serialized);
+    final BaseVector deserialized = session.baseVectorOps().deserializeOne(bytes);
     return deserialized.asRowVector();
   }
 }

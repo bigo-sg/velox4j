@@ -16,6 +16,7 @@
 */
 package io.github.zhztheplayer.velox4j.expression;
 
+import java.util.Base64;
 import java.util.Collections;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -54,7 +55,11 @@ public class ConstantTypedExpr extends TypedExpr {
     } else {
       constVector = vector.wrapInConstant(1, 0);
     }
-    final String serialized = BaseVectors.serializeOne(constVector);
+    // The "valueVector" field is embedded in plan JSON and read by velox
+    // core's ConstantTypedExpr::create, so it stays in core's (VectorSaver)
+    // format, base64-encoded into text.
+    final String serialized =
+        Base64.getEncoder().encodeToString(BaseVectors.serializeLegacyOne(constVector));
     final Type type = vector.getType();
     return new ConstantTypedExpr(type, null, serialized);
   }
