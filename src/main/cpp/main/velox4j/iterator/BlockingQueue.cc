@@ -20,6 +20,15 @@
 namespace velox4j {
 using namespace facebook::velox;
 
+namespace {
+void fulfillPromises(std::vector<ContinuePromise>& promises) {
+  for (auto& promise : promises) {
+    promise.setValue();
+  }
+  promises.clear();
+}
+} // namespace
+
 std::string BlockingQueue::stateToString(State state) {
   switch (state) {
     case OPEN:
@@ -32,97 +41,58 @@ std::string BlockingQueue::stateToString(State state) {
   VELOX_FAIL("unknown state");
 }
 
-BlockingQueue::BlockingQueue() {
-  waitExecutor_ = std::make_unique<folly::IOThreadPoolExecutor>(1);
-}
+BlockingQueue::BlockingQueue() = default;
 
 BlockingQueue::~BlockingQueue() {
   close();
 }
 
 std::optional<RowVectorPtr> BlockingQueue::read(ContinueFuture& future) {
-  {
-    std::unique_lock lock(mutex_);
-    ensureNotClosed();
-    if (!queue_.empty()) {
-      auto rowVector = queue_.front();
-      queue_.pop();
-      return rowVector;
-    }
-    // Queue is empty, checks the current state. If it's FINISHED,
-    // returns a nullptr to Velox to signal the stream is gracefully ended.
-    if (state_ == FINISHED) {
-      return nullptr;
-    }
+  std::unique_lock lock(mutex_);
+  ensureNotClosed();
+  if (!queue_.empty()) {
+    auto rowVector = queue_.front();
+    queue_.pop();
+    return rowVector;
+  }
+  // Queue is empty, checks the current state. If it's FINISHED,
+  // returns a nullptr to Velox to signal the stream is gracefully ended.
+  if (state_ == FINISHED) {
+    return nullptr;
   }
 
-  /**
-  // Blocked. Async wait for a new element.
+  // Register the waiter under the same lock used to check the queue, so a
+  // concurrent put cannot arrive between the check and registration.
+  // Replace any stale promise left by a timed-out wait/re-entry instead of
+  // rejecting the new read (needed by StatefulSerialTask / gluten-flink).
   auto [readPromise, readFuture] =
-      makeVeloxContinuePromiseContract(fmt::format("BlockingQueue::read"));
-  // Returns a future that is fulfilled immediately to signal Velox
-  // that this stream is still open and is currently waiting for input.
+      makeVeloxContinuePromiseContract("BlockingQueue::read");
   future = std::move(readFuture);
-  {
-    std::lock_guard l(mutex_);
-    VELOX_CHECK(promises_.empty());
-    promises_.emplace_back(std::move(readPromise));
-  }
-
-  waitExecutor_->add([this]() -> void {
-    std::unique_lock lock(mutex_);
-    // Async wait for a new element.
-    condVar_.wait(lock, [this]() { return state_ != OPEN || !queue_.empty(); });
-    switch (state_) {
-      case OPEN: {
-        VELOX_CHECK(!queue_.empty());
-        // Fall through.
-      }
-      case FINISHED: {
-        VELOX_CHECK(promises_.size() == 1);
-        for (auto& p : promises_) {
-          p.setValue();
-        }
-        promises_.clear();
-        break;
-      }
-      case CLOSED: {
-        try {
-          VELOX_FAIL("BlockingQueue was just closed");
-        } catch (const std::exception& e) {
-          // Velox should guarantee the continue future is only requested once
-          // while it's not fulfilled.
-          VELOX_CHECK(promises_.size() == 1);
-          for (auto& p : promises_) {
-            p.setException(e);
-            promises_.clear();
-            return;
-          }
-        }
-        break;
-      }
-    }
-  });
-  */
+  promises_.clear();
+  promises_.emplace_back(std::move(readPromise));
   return std::nullopt;
 }
 
 void BlockingQueue::put(RowVectorPtr rowVector) {
+  std::vector<ContinuePromise> promises;
   {
     std::lock_guard lock(mutex_);
     ensureOpen();
     queue_.push(std::move(rowVector));
+    promises.swap(promises_);
   }
-  condVar_.notify_one();
+  fulfillPromises(promises);
 }
 
 void BlockingQueue::noMoreInput() {
+  std::vector<ContinuePromise> promises;
   {
     std::lock_guard lock(mutex_);
     ensureOpen();
     state_ = FINISHED;
+    promises.swap(promises_);
   }
-  condVar_.notify_one();
+  fulfillPromises(promises);
 }
 
 bool BlockingQueue::empty() const {
@@ -144,12 +114,15 @@ void BlockingQueue::ensureNotClosed() const {
 }
 
 void BlockingQueue::close() {
+  std::vector<ContinuePromise> promises;
   {
     std::lock_guard lock(mutex_);
-    ensureNotClosed();
+    if (state_ == CLOSED) {
+      return;
+    }
     state_ = CLOSED;
+    promises.swap(promises_);
   }
-  condVar_.notify_one();
-  waitExecutor_->join();
+  fulfillPromises(promises);
 }
 } // namespace velox4j

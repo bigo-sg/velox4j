@@ -68,6 +68,10 @@ public class StaticJniApi {
     jni.releaseCppObject(obj.id());
   }
 
+  void releaseSessionResources(LocalSession session) {
+    jni.releaseSessionResources(session.id());
+  }
+
   public UpIterator.State upIteratorAdvance(UpIterator itr) {
     return UpIterator.State.get(jni.upIteratorAdvance(itr.id()));
   }
