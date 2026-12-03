@@ -96,20 +96,33 @@ public class CurrentTimeFlinkTest {
   }
 
   /**
-   * Mirrors gluten-flink's VeloxQueryConfig: the session timezone only takes effect when
-   * adjust_timestamp_to_session_timezone is enabled (velox's getTimeZoneFromConfig reads both).
+   * Mirrors gluten-flink's VeloxQueryConfig. CURRENT_TIME reads the session timezone directly and
+   * ignores adjust_timestamp_to_session_timezone (gluten-flink runs with the flag off under the
+   * wall-as-UTC convention); the flag is still passed so the tests can pin that independence.
    */
-  private static Config createFlinkTimezoneConfig() {
+  private static Config createFlinkTimezoneConfig(boolean adjustTimestampToSessionTimezone) {
     return Config.create(
-        Map.of("session_timezone", ZONE.getId(), "adjust_timestamp_to_session_timezone", "true"));
+        Map.of(
+            "session_timezone",
+            ZONE.getId(),
+            "adjust_timestamp_to_session_timezone",
+            Boolean.toString(adjustTimestampToSessionTimezone)));
+  }
+
+  private BaseVector evalCurrentTime(RowVector input, boolean adjustTimestampToSessionTimezone) {
+    SelectivityVector sv = session.selectivityVectorOps().create(input.getSize());
+    CallTypedExpr expr = new CallTypedExpr(new IntegerType(), List.of(), "current_time");
+    Evaluation eval =
+        new Evaluation(
+            expr,
+            createFlinkTimezoneConfig(adjustTimestampToSessionTimezone),
+            ConnectorConfig.empty());
+    Evaluator evaluator = session.evaluationOps().createEvaluator(eval);
+    return evaluator.eval(sv, input);
   }
 
   private BaseVector evalCurrentTime(RowVector input) {
-    SelectivityVector sv = session.selectivityVectorOps().create(input.getSize());
-    CallTypedExpr expr = new CallTypedExpr(new IntegerType(), List.of(), "current_time");
-    Evaluation eval = new Evaluation(expr, createFlinkTimezoneConfig(), ConnectorConfig.empty());
-    Evaluator evaluator = session.evaluationOps().createEvaluator(eval);
-    return evaluator.eval(sv, input);
+    return evalCurrentTime(input, false);
   }
 
   @Test
@@ -135,6 +148,28 @@ public class CurrentTimeFlinkTest {
               bounded <= 5_000);
         }
       }
+    }
+  }
+
+  @Test
+  public void testCurrentTimeIgnoresAdjustTimestampFlag() {
+    // The session timezone is intrinsic to CURRENT_TIME: the result must be the same with
+    // adjust_timestamp_to_session_timezone on and off (two live clock readings, so allow a
+    // small delta for the time spent between the two evaluations).
+    try (RowVector input = makeRowVector(1)) {
+      int withFlagOff = readMillisOfDay(evalCurrentTime(input, false));
+      int withFlagOn = readMillisOfDay(evalCurrentTime(input, true));
+      long delta = Math.abs(withFlagOff - withFlagOn);
+      Assert.assertTrue(
+          "current_time must not depend on the adjust flag: " + withFlagOff + " vs " + withFlagOn,
+          Math.min(delta, 86_400_000 - delta) <= 5_000);
+    }
+  }
+
+  private static int readMillisOfDay(BaseVector result) {
+    try (BufferAllocator alloc = new RootAllocator();
+        FieldVector fv = Arrow.toArrowVector(alloc, result)) {
+      return ((IntVector) fv).get(0);
     }
   }
 }
