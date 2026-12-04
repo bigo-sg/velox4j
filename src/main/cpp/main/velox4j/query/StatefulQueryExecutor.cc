@@ -222,9 +222,17 @@ UpIterator::State StatefulSerialTask::advance0(bool wait) {
     int32_t retCode = 0;
     auto future = ContinueFuture::makeEmpty();
     auto out = task_->next(&future, retCode);
+    if (out != nullptr) {
+      // StatefulTask::next may return pending output (e.g. WatermarkStatus.IDLE)
+      // together with a valid ContinueFuture when a blocked input becomes idle.
+      // Return the pending output while retaining the blocking future.
+      pending_ = std::move(out);
+      if (future.valid() && !future.isReady()) {
+        blockingFuture_ = std::move(future);
+      }
+      return State::AVAILABLE;
+    }
     if (future.valid()) {
-      VELOX_CHECK_NULL(
-          out, "Expected blocked state but got non-null stateful output");
       // Future may already be ready when BlockingQueue::put fulfilled the
       // promise before this next() extracted it. Retry immediately so
       // put()+advance() without waitFor (gluten-flink) can read the data.
@@ -237,10 +245,6 @@ UpIterator::State StatefulSerialTask::advance0(bool wait) {
       }
       std::move(future).wait(std::chrono::seconds(1));
       continue;
-    }
-    if (out != nullptr) {
-      pending_ = std::move(out);
-      return State::AVAILABLE;
     }
     if (retCode == 1) {
       return State::FINISHED;
