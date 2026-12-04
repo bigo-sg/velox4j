@@ -82,12 +82,17 @@ public class CurrentDateFlinkTest {
   }
 
   /**
-   * Mirrors gluten-flink's VeloxQueryConfig: the session timezone only takes effect when
-   * adjust_timestamp_to_session_timezone is enabled (velox's getTimeZoneFromConfig reads both).
+   * Mirrors gluten-flink's VeloxQueryConfig. CURRENT_DATE reads the session timezone directly and
+   * ignores adjust_timestamp_to_session_timezone (gluten-flink runs with the flag off under the
+   * wall-as-UTC convention); the flag is still passed so the tests can pin that independence.
    */
-  private static Config createFlinkTimezoneConfig() {
+  private static Config createFlinkTimezoneConfig(boolean adjustTimestampToSessionTimezone) {
     return Config.create(
-        Map.of("session_timezone", ZONE.getId(), "adjust_timestamp_to_session_timezone", "true"));
+        Map.of(
+            "session_timezone",
+            ZONE.getId(),
+            "adjust_timestamp_to_session_timezone",
+            Boolean.toString(adjustTimestampToSessionTimezone)));
   }
 
   private RowVector makeRowVector(int rows) {
@@ -104,12 +109,20 @@ public class CurrentDateFlinkTest {
     return rv;
   }
 
-  private BaseVector evalCurrentDate(RowVector input) {
+  private BaseVector evalCurrentDate(RowVector input, boolean adjustTimestampToSessionTimezone) {
     SelectivityVector sv = session.selectivityVectorOps().create(input.getSize());
     CallTypedExpr expr = new CallTypedExpr(new DateType(), List.of(), "current_date");
-    Evaluation eval = new Evaluation(expr, createFlinkTimezoneConfig(), ConnectorConfig.empty());
+    Evaluation eval =
+        new Evaluation(
+            expr,
+            createFlinkTimezoneConfig(adjustTimestampToSessionTimezone),
+            ConnectorConfig.empty());
     Evaluator evaluator = session.evaluationOps().createEvaluator(eval);
     return evaluator.eval(sv, input);
+  }
+
+  private BaseVector evalCurrentDate(RowVector input) {
+    return evalCurrentDate(input, false);
   }
 
   @Test
@@ -133,6 +146,25 @@ public class CurrentDateFlinkTest {
             "current_date should be the epoch day under " + ZONE + ", got " + v0,
             v0 == expected || v0 == expected - 1);
       }
+    }
+  }
+
+  @Test
+  public void testCurrentDateIgnoresAdjustTimestampFlag() {
+    // The session timezone is intrinsic to CURRENT_DATE: the result must be the same with
+    // adjust_timestamp_to_session_timezone on and off.
+    try (RowVector input = makeRowVector(1)) {
+      int withFlagOff = readEpochDay(evalCurrentDate(input, false));
+      int withFlagOn = readEpochDay(evalCurrentDate(input, true));
+      Assert.assertEquals(
+          "current_date must not depend on the adjust flag", withFlagOff, withFlagOn);
+    }
+  }
+
+  private static int readEpochDay(BaseVector result) {
+    try (BufferAllocator alloc = new RootAllocator();
+        FieldVector fv = Arrow.toArrowVector(alloc, result)) {
+      return ((DateDayVector) fv).get(0);
     }
   }
 }
