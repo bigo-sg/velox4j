@@ -38,6 +38,8 @@ public class StaticJniWrapper {
 
   native void releaseCppObject(long objectId);
 
+  native void releaseSessionResources(long sessionId);
+
   // For UpIterator.
   native int upIteratorAdvance(long id);
 

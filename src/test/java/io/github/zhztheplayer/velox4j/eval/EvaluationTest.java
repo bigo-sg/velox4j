@@ -19,6 +19,7 @@ package io.github.zhztheplayer.velox4j.eval;
 import java.util.List;
 
 import org.junit.*;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.config.Config;
@@ -32,10 +33,12 @@ import io.github.zhztheplayer.velox4j.expression.FieldAccessTypedExpr;
 import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.ResourceTests;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.BigIntType;
 
+@RunWith(AutoCloseNativeResources.class)
 public class EvaluationTest {
   private static MemoryManager memoryManager;
   private static Session session;

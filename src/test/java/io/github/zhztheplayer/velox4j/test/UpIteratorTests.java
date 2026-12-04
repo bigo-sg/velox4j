@@ -123,17 +123,21 @@ public final class UpIteratorTests {
 
     public void run() {
       int i = 0;
-      while (itr.hasNext()) {
-        final RowVector rv = itr.next();
-        for (Consumer<Argument> assertion : assertions) {
-          assertion.accept(new Argument(i, rv));
+      try {
+        while (itr.hasNext()) {
+          try (RowVector rv = itr.next()) {
+            for (Consumer<Argument> assertion : assertions) {
+              assertion.accept(new Argument(i, rv));
+            }
+          }
+          i++;
         }
-        i++;
+        for (Runnable r : finalAssertions) {
+          r.run();
+        }
+      } finally {
+        alloc.close();
       }
-      for (Runnable r : finalAssertions) {
-        r.run();
-      }
-      alloc.close();
     }
 
     private static class Argument {
