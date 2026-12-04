@@ -223,9 +223,10 @@ UpIterator::State StatefulSerialTask::advance0(bool wait) {
     auto future = ContinueFuture::makeEmpty();
     auto out = task_->next(&future, retCode);
     if (out != nullptr) {
-      // StatefulTask::next may return pending output (e.g. WatermarkStatus.IDLE)
-      // together with a valid ContinueFuture when a blocked input becomes idle.
-      // Return the pending output while retaining the blocking future.
+      // StatefulTask::next may return pending output (e.g.
+      // WatermarkStatus.IDLE) together with a valid ContinueFuture when a
+      // blocked input becomes idle. Return the pending output while retaining
+      // the blocking future.
       pending_ = std::move(out);
       if (future.valid() && !future.isReady()) {
         blockingFuture_ = std::move(future);

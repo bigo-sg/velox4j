@@ -56,9 +56,9 @@ import io.github.zhztheplayer.velox4j.type.IntegerType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 /**
- * Covers the idle-status transition that gluten-flink relies on: while the
- * ExternalStream source is blocked, {@code advance()} must still surface a
- * pending {@link StatefulWatermarkStatus} emitted by WatermarkAssigner.
+ * Covers the idle-status transition that gluten-flink relies on: while the ExternalStream source is
+ * blocked, {@code advance()} must still surface a pending {@link StatefulWatermarkStatus} emitted
+ * by WatermarkAssigner.
  */
 @RunWith(AutoCloseNativeResources.class)
 public class WatermarkAssignerIdleTest {
@@ -120,12 +120,7 @@ public class WatermarkAssignerIdleTest {
 
     WatermarkAssignerNode assignerNode =
         new WatermarkAssignerNode(
-            ASSIGNER_ID,
-            null,
-            watermarkProject,
-            IDLE_TIMEOUT_MS,
-            1,
-            WATERMARK_INTERVAL_MS);
+            ASSIGNER_ID, null, watermarkProject, IDLE_TIMEOUT_MS, 1, WATERMARK_INTERVAL_MS);
 
     TableScanNode scanNode =
         new TableScanNode(
