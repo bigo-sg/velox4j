@@ -268,7 +268,7 @@ TEST_F(PrestoFrameTest, rejectsCorruptFrames) {
 // varbinary and unknown, as top-level vectors and as row children.
 TEST_F(PrestoFrameTest, roundTripNestedAndWideTypes) {
   auto decimal = makeNullableFlatVector<int64_t>(
-      {1234567, std::nullopt, -7, std::nullopt}, DECIMAL(10, 2));
+      {1234567, std::nullopt, -7}, DECIMAL(10, 2));
   auto hugeint = makeNullableFlatVector<int128_t>(
       {int128_t(1) << 100, std::nullopt, -(int128_t(1) << 99)}, HUGEINT());
   auto varbinary = makeNullableFlatVector<std::string>(
