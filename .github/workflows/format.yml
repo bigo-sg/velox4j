@@ -23,7 +23,7 @@ on:
       - '**/*'
   push:
     branches:
-      - 'main'
+      - 'gluten-20260829'
     paths:
       - '**/*'
 

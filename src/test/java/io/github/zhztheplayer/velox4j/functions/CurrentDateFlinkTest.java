@@ -34,6 +34,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
@@ -48,6 +49,7 @@ import io.github.zhztheplayer.velox4j.expression.CallTypedExpr;
 import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.DateType;
 
@@ -55,6 +57,7 @@ import io.github.zhztheplayer.velox4j.type.DateType;
  * velox4j-level invocation tests for the flinksql current_date function: an INT vector of epoch
  * days under the session timezone, matching Flink's CURRENT_DATE semantics.
  */
+@RunWith(AutoCloseNativeResources.class)
 public class CurrentDateFlinkTest {
   private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
   private static MemoryManager memoryManager;

@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.28)
 project(velox4jcpp)
 
+# Arrow's external build installs into lib, so keep Velox's imported Arrow
+# library path there even on systems whose default libdir is multiarch.
+set(CMAKE_INSTALL_LIBDIR
+    lib
+    CACHE PATH "Library installation directory")
+
 # Include CPM.cmake.
 include(cmake/CPM.cmake)
 
@@ -84,18 +90,25 @@ else()
     GIT_TAG
     ${VELOX_REF})
 endif()
+if(TARGET gflags::gflags)
+  set(GFLAGS_LINK_LIBRARY gflags::gflags)
+else()
+  find_library(GFLAGS_LINK_LIBRARY gflags REQUIRED)
+endif()
 if(TARGET gflags::gflags_shared)
   get_target_property(GFLAGS_SHARED_LIBRARY gflags::gflags_shared
                       IMPORTED_LOCATION_RELEASE)
 endif()
-if(NOT GFLAGS_SHARED_LIBRARY)
-  find_library(GFLAGS_SHARED_LIBRARY gflags REQUIRED)
+if(NOT GFLAGS_SHARED_LIBRARY AND IS_ABSOLUTE "${GFLAGS_LINK_LIBRARY}")
+  set(GFLAGS_SHARED_LIBRARY ${GFLAGS_LINK_LIBRARY})
 endif()
-set(GFLAGS_LINK_COMPAT_DIR ${CMAKE_CURRENT_BINARY_DIR}/gflags-link-compat)
-file(MAKE_DIRECTORY ${GFLAGS_LINK_COMPAT_DIR})
-file(CREATE_LINK ${GFLAGS_SHARED_LIBRARY}
-     ${GFLAGS_LINK_COMPAT_DIR}/libgflags_shared.so SYMBOLIC)
-link_directories(${GFLAGS_LINK_COMPAT_DIR})
+if(GFLAGS_SHARED_LIBRARY)
+  set(GFLAGS_LINK_COMPAT_DIR ${CMAKE_CURRENT_BINARY_DIR}/gflags-link-compat)
+  file(MAKE_DIRECTORY ${GFLAGS_LINK_COMPAT_DIR})
+  file(CREATE_LINK ${GFLAGS_SHARED_LIBRARY}
+       ${GFLAGS_LINK_COMPAT_DIR}/libgflags_shared.so SYMBOLIC)
+  link_directories(${GFLAGS_LINK_COMPAT_DIR})
+endif()
 foreach(ROCKSDB_TARGET rocksdb rocksdb-shared RocksDB::rocksdb
                        RocksDB::rocksdb-shared)
   if(TARGET ${ROCKSDB_TARGET})
@@ -104,7 +117,7 @@ foreach(ROCKSDB_TARGET rocksdb rocksdb-shared RocksDB::rocksdb
       get_target_property(ROCKSDB_LINK_LIBRARIES ${ROCKSDB_TARGET}
                           ${ROCKSDB_LINK_PROPERTY})
       if(ROCKSDB_LINK_LIBRARIES)
-        string(REPLACE "gflags_shared" "${GFLAGS_SHARED_LIBRARY}"
+        string(REPLACE "gflags_shared" "${GFLAGS_LINK_LIBRARY}"
                        ROCKSDB_LINK_LIBRARIES "${ROCKSDB_LINK_LIBRARIES}")
         set_target_properties(
           ${ROCKSDB_TARGET} PROPERTIES ${ROCKSDB_LINK_PROPERTY}

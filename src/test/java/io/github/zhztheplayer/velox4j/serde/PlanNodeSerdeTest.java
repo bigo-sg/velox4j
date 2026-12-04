@@ -19,6 +19,7 @@ package io.github.zhztheplayer.velox4j.serde;
 import java.util.List;
 
 import org.junit.*;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.aggregate.Aggregate;
@@ -46,11 +47,13 @@ import io.github.zhztheplayer.velox4j.plan.ValuesNode;
 import io.github.zhztheplayer.velox4j.plan.WatermarkPushDownSpec;
 import io.github.zhztheplayer.velox4j.session.Session;
 import io.github.zhztheplayer.velox4j.sort.SortOrder;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 import io.github.zhztheplayer.velox4j.variant.BooleanValue;
 
+@RunWith(AutoCloseNativeResources.class)
 public class PlanNodeSerdeTest {
   private static MemoryManager memoryManager;
   private static Session session;

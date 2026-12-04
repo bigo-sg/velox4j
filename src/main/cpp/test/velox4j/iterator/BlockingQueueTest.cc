@@ -58,15 +58,15 @@ TEST_F(BlockingQueueTest, sanity) {
 
   // Read the data back.
   for (auto& expectedRow : data_) {
-    ContinueFuture future;
+    ContinueFuture future = ContinueFuture::makeEmpty();
     auto result = queue.read(future);
-    ASSERT_FALSE(!future.valid());
+    ASSERT_FALSE(future.valid());
     ASSERT_EQ(result.value()->size(), expectedRow->size());
   }
 
-  ContinueFuture future;
+  ContinueFuture future = ContinueFuture::makeEmpty();
   auto result = queue.read(future);
-  ASSERT_FALSE(!future.valid());
+  ASSERT_FALSE(future.valid());
   ASSERT_EQ(result, nullptr);
 
   ASSERT_TRUE(queue.empty());

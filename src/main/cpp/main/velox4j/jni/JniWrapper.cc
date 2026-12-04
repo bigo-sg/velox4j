@@ -20,6 +20,7 @@
 #include <velox/common/memory/Memory.h>
 #include <velox/core/PlanNode.h>
 #include <velox/exec/TableWriter.h>
+#include <velox/experimental/stateful/StatefulPlanNode.h>
 #include <velox/experimental/stateful/StreamElement.h>
 
 #include "JniCommon.h"
@@ -39,7 +40,23 @@ using namespace facebook::velox;
 
 namespace {
 const char* kClassName = "io/github/zhztheplayer/velox4j/jni/JniWrapper";
-const bool stateful = true;
+
+struct QueryExecutorHandle {
+  std::shared_ptr<QueryExecutor> regular;
+  std::shared_ptr<StatefulQueryExecutor> stateful;
+
+  std::shared_ptr<UpIterator> execute() const {
+    return stateful ? std::shared_ptr<UpIterator>(stateful->execute())
+                    : std::shared_ptr<UpIterator>(regular->execute());
+  }
+};
+
+std::shared_ptr<StatefulSerialTask> statefulTaskOf(ObjectHandle handle) {
+  auto task = std::dynamic_pointer_cast<StatefulSerialTask>(
+      ObjectStore::retrieve<UpIterator>(handle));
+  VELOX_CHECK_NOT_NULL(task, "Expected a stateful task");
+  return task;
+}
 
 class JniNativeCallbackBridge : public stateful::NativeCallbackBridge {
  public:
@@ -123,17 +140,16 @@ jlong createQueryExecutor(JNIEnv* env, jobject javaThis, jstring queryJson) {
   // Keep the pool alive until the task is finished.
   auto queryDynamic = folly::parseJson(jQueryJson.get());
   auto query = ISerializable::deserialize<Query>(queryDynamic, querySerdePool);
-  // auto exec = std::make_shared<QueryExecutor>(session->memoryManager(),
-  // query);
-  if (stateful) {
-    auto exec = std::make_shared<StatefulQueryExecutor>(
+  auto exec = std::make_shared<QueryExecutorHandle>();
+  if (std::dynamic_pointer_cast<const stateful::StatefulPlanNode>(
+          query->plan())) {
+    exec->stateful = std::make_shared<StatefulQueryExecutor>(
         session->memoryManager(), query);
-    return sessionOf(env, javaThis)->objectStore()->save(exec);
   } else {
-    auto exec =
+    exec->regular =
         std::make_shared<QueryExecutor>(session->memoryManager(), query);
-    return sessionOf(env, javaThis)->objectStore()->save(exec);
   }
+  return session->objectStore()->save(exec);
   JNI_METHOD_END(-1L)
 }
 
@@ -142,17 +158,10 @@ jlong queryExecutorExecute(
     jobject javaThis,
     jlong queryExecutorId) {
   JNI_METHOD_START
-  if (stateful) {
-    auto exec = ObjectStore::retrieve<StatefulQueryExecutor>(queryExecutorId);
-    return sessionOf(env, javaThis)
-        ->objectStore()
-        ->save<StatefulSerialTask>(exec->execute());
-  } else {
-    auto exec = ObjectStore::retrieve<QueryExecutor>(queryExecutorId);
-    return sessionOf(env, javaThis)
-        ->objectStore()
-        ->save<SerialTask>(exec->execute());
-  }
+  auto exec = ObjectStore::retrieve<QueryExecutorHandle>(queryExecutorId);
+  return sessionOf(env, javaThis)
+      ->objectStore()
+      ->save<UpIterator>(exec->execute());
   JNI_METHOD_END(-1L)
 }
 
@@ -165,7 +174,7 @@ jlong upIteratorGet(JNIEnv* env, jobject javaThis, jlong itrId) {
 
 jobject statefulTaskGet(JNIEnv* env, jobject javaThis, jlong itrId) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   std::string outNodeId;
   stateful::StreamElementPtr element = itr->statefulGet();
   if (element->isWatermark()) {
@@ -233,7 +242,7 @@ void bindNativeCallbackTarget(
     jlong itrId,
     jobject callbackTarget) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   if (callbackTarget == nullptr) {
     itr->setNativeCallbackBridge(nullptr);
     return;
@@ -245,7 +254,7 @@ void bindNativeCallbackTarget(
 
 void unbindNativeCallbackTarget(JNIEnv* env, jobject javaThis, jlong itrId) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->setNativeCallbackBridge(nullptr);
   JNI_METHOD_END()
 }
@@ -257,7 +266,7 @@ void notifyIndexedWatermark(
     jlong watermark,
     jint index) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->notifyWatermark(watermark, index);
   JNI_METHOD_END()
 }
@@ -268,7 +277,7 @@ void notifyWatermark(
     jlong itrId,
     jlong watermark) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->notifyWatermark(watermark);
   JNI_METHOD_END()
 }
@@ -280,7 +289,7 @@ void notifyIndexedWatermarkStatus(
     jboolean idle,
     jint index) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->notifyWatermarkStatus(idle, index);
   JNI_METHOD_END()
 }
@@ -291,7 +300,7 @@ void notifyWatermarkStatus(
     jlong itrId,
     jboolean idle) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->notifyWatermarkStatus(idle);
   JNI_METHOD_END()
 }
@@ -304,7 +313,7 @@ void initializeState(
     jstring keyedStateBackendConfigString,
     jobjectArray checkpointRecords) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   spotify::jni::JavaString jTypeJson{env, keyedStateBackendConfigString};
   std::vector<std::string> records;
   if (checkpointRecords != nullptr) {
@@ -325,7 +334,7 @@ void initializeState(
 jobject
 snapshotState(JNIEnv* env, jobject javaThis, jlong itrId, jlong context) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   std::vector<std::string> snapshots = itr->snapshotState(context);
   jclass stringClass = env->FindClass("java/lang/String");
   jobjectArray result =
@@ -342,7 +351,7 @@ snapshotState(JNIEnv* env, jobject javaThis, jlong itrId, jlong context) {
 
 jobject snapshotSourceState(JNIEnv* env, jobject javaThis, jlong itrId) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   std::vector<std::string> states = itr->snapshotSourceState();
   jclass stringClass = env->FindClass("java/lang/String");
   jobjectArray result =
@@ -363,7 +372,7 @@ jobject notifyCheckpointComplete(
     jlong itrId,
     jlong checkpointId) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   std::vector<std::string> committed =
       itr->notifyCheckpointComplete(checkpointId);
   jclass stringClass = env->FindClass("java/lang/String");
@@ -385,7 +394,7 @@ void notifyCheckpointAborted(
     jlong itrId,
     jlong checkpointId) {
   JNI_METHOD_START
-  auto itr = ObjectStore::retrieve<StatefulSerialTask>(itrId);
+  auto itr = statefulTaskOf(itrId);
   itr->notifyCheckpointAborted(checkpointId);
   JNI_METHOD_END()
 }

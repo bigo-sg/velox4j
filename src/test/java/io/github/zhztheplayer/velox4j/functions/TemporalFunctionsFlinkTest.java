@@ -36,6 +36,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
@@ -50,6 +51,7 @@ import io.github.zhztheplayer.velox4j.expression.CallTypedExpr;
 import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
 import io.github.zhztheplayer.velox4j.type.TimestampType;
@@ -59,6 +61,7 @@ import io.github.zhztheplayer.velox4j.type.TimestampType;
  * localtimestamp (TIMESTAMP under the session timezone), and localtime (INT millisecond-of-day
  * under the session timezone), matching Flink's streaming semantics.
  */
+@RunWith(AutoCloseNativeResources.class)
 public class TemporalFunctionsFlinkTest {
   private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
   private static MemoryManager memoryManager;
