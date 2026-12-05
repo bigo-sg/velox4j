@@ -16,6 +16,7 @@
 */
 package io.github.zhztheplayer.velox4j.serde;
 
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 
@@ -103,7 +104,10 @@ public class TypedExprSerdeTest {
     SerdeTests.testISerializableRoundTrip(expr1);
     final ConstantTypedExpr expr2 =
         new ConstantTypedExpr(
-            new IntegerType(), null, BaseVectors.serializeOne(intVector.wrapInConstant(1, 0)));
+            new IntegerType(),
+            null,
+            Base64.getEncoder()
+                .encodeToString(BaseVectors.serializeLegacyOne(intVector.wrapInConstant(1, 0))));
     SerdeTests.testISerializableRoundTrip(expr2);
   }
 

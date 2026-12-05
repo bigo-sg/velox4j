@@ -113,8 +113,12 @@ public class StaticJniApi {
     jni.baseVectorToArrow(vector.id(), schema.memoryAddress(), array.memoryAddress());
   }
 
-  public String baseVectorSerialize(List<? extends BaseVector> vector) {
+  public byte[] baseVectorSerialize(List<? extends BaseVector> vector) {
     return jni.baseVectorSerialize(vector.stream().mapToLong(BaseVector::id).toArray());
+  }
+
+  public byte[] baseVectorSerializeLegacy(List<? extends BaseVector> vectors) {
+    return jni.baseVectorSerializeLegacy(vectors.stream().mapToLong(BaseVector::id).toArray());
   }
 
   public Type baseVectorGetType(BaseVector vector) {

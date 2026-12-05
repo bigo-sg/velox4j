@@ -17,9 +17,10 @@
 
 #include "StaticJniWrapper.h"
 #include <folly/json/json.h>
-#include <velox/common/encode/Base64.h>
 #include <velox/exec/TableWriter.h>
 #include <velox/vector/VectorSaver.h>
+#include <limits>
+#include <string>
 
 #include "JniCommon.h"
 #include "JniError.h"
@@ -32,6 +33,7 @@
 #include "velox4j/memory/JavaAllocationListener.h"
 #include "velox4j/query/QueryExecutor.h"
 #include "velox4j/query/StatefulQueryExecutor.h"
+#include "velox4j/serde/PrestoFrame.h"
 
 namespace velox4j {
 using namespace facebook::velox;
@@ -199,7 +201,48 @@ void baseVectorToArrow(
   JNI_METHOD_END()
 }
 
-jstring baseVectorSerialize(JNIEnv* env, jobject javaThis, jlongArray vids) {
+// Copies 'data' into a new Java byte array: the one copy the JNI contract
+// cannot avoid (the array is owned by the JVM).
+jbyteArray toJByteArray(JNIEnv* env, const std::string& data) {
+  VELOX_CHECK_LE(
+      data.size(),
+      std::numeric_limits<jsize>::max(),
+      "Serialized vectors exceed the JNI array size limit");
+  const jsize len = static_cast<jsize>(data.size());
+  const jbyteArray& bytes = env->NewByteArray(len);
+  VELOX_CHECK_NOT_NULL(bytes, "NewByteArray failed");
+  env->SetByteArrayRegion(
+      bytes, 0, len, reinterpret_cast<const jbyte*>(data.data()));
+  return bytes;
+}
+
+jbyteArray baseVectorSerialize(JNIEnv* env, jobject javaThis, jlongArray vids) {
+  JNI_METHOD_START
+  // Frames append straight into one string - the presto page lands in it
+  // behind its length prefix - and the string is copied into the Java array
+  // once: the payload passes through memory twice, where the former
+  // ostringstream path copied it four times.
+  std::string out;
+  auto safeArray = getLongArrayElementsSafe(env, vids);
+  for (int i = 0; i < safeArray.length(); ++i) {
+    const jlong& vid = safeArray.elems()[i];
+    auto vector = ObjectStore::retrieve<BaseVector>(vid);
+    serde::writePrestoFrame(vector, out);
+  }
+  return toJByteArray(env, out);
+  JNI_METHOD_END(nullptr)
+}
+
+// The legacy (VectorSaver) encoding, kept only for vector payloads embedded
+// in plan JSON: the "data" of a ValuesNode and the "valueVector" of a
+// ConstantTypedExpr are read by velox core's own create() methods, which
+// expect this format. Keeping the plan-JSON channel in core's format means
+// a plan serialized on the C++ side and one built on the Java side are
+// interchangeable, and no reader override is needed. Literal vectors are
+// tiny and serialized once per plan, so the debug format costs nothing
+// here; the data path (network edges) goes through writePrestoFrame above.
+jbyteArray
+baseVectorSerializeLegacy(JNIEnv* env, jobject javaThis, jlongArray vids) {
   JNI_METHOD_START
   std::ostringstream out;
   auto safeArray = getLongArrayElementsSafe(env, vids);
@@ -208,10 +251,7 @@ jstring baseVectorSerialize(JNIEnv* env, jobject javaThis, jlongArray vids) {
     auto vector = ObjectStore::retrieve<BaseVector>(vid);
     saveVector(*vector, out);
   }
-  auto serializedData = out.str();
-  auto encoded =
-      encoding::Base64::encode(serializedData.data(), serializedData.size());
-  return env->NewStringUTF(encoded.data());
+  return toJByteArray(env, out.str());
   JNI_METHOD_END(nullptr)
 }
 
@@ -390,7 +430,13 @@ void StaticJniWrapper::initialize(JNIEnv* env) {
   addNativeMethod(
       "baseVectorSerialize",
       (void*)baseVectorSerialize,
-      kTypeString,
+      kTypeArray(kTypeByte),
+      kTypeArray(kTypeLong),
+      nullptr);
+  addNativeMethod(
+      "baseVectorSerializeLegacy",
+      (void*)baseVectorSerializeLegacy,
+      kTypeArray(kTypeByte),
       kTypeArray(kTypeLong),
       nullptr);
   addNativeMethod(
