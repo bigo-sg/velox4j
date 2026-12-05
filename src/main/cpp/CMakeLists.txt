@@ -1,12 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 project(velox4jcpp)
 
-# Arrow's external build installs into lib, so keep Velox's imported Arrow
-# library path there even on systems whose default libdir is multiarch.
-set(CMAKE_INSTALL_LIBDIR
-    lib
-    CACHE PATH "Library installation directory")
-
 # Include CPM.cmake.
 include(cmake/CPM.cmake)
 
