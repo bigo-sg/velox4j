@@ -38,7 +38,10 @@ public class HashPartitionFunctionSpec extends PartitionFunctionSpec {
     super();
     this.inputType = inputType;
     this.keyChannels = keyChannels;
-    this.constants = constants;
+    // A JSON without "constants" reads as no constants rather than null: the mapper does
+    // not fail on a missing creator property, and a null would be dropped again on the next
+    // serialization while the C++ spec always reads the field.
+    this.constants = constants == null ? List.of() : constants;
   }
 
   public HashPartitionFunctionSpec(RowType inputType, List<Integer> keyChannels) {

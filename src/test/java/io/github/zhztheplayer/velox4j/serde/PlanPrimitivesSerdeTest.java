@@ -19,6 +19,7 @@ package io.github.zhztheplayer.velox4j.serde;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -147,6 +148,48 @@ public class PlanPrimitivesSerdeTest {
 
   // The two-argument constructor predates the constants: it declares none, writes an empty list
   // and reads back as a spec without constants.
+  // A JSON without "constants" - the C++ spec always writes the field, but a reader must not
+  // depend on it - comes back with an empty list instead of null, and the field is written again
+  // as an empty list, both when the spec is the root value and when it sits in a base-typed field.
+  @Test
+  public void testMissingConstantsDeserializeToAnEmptyList() {
+    final HashPartitionFunctionSpec spec =
+        new HashPartitionFunctionSpec(SerdeTests.newSampleOutputType(), List.of(0));
+    final ObjectNode original = (ObjectNode) Serde.parseTree(Serde.toPrettyJson(spec));
+    Assert.assertTrue(original.has("constants"));
+    final ObjectNode withoutConstants = original.deepCopy();
+    withoutConstants.remove("constants");
+
+    final HashPartitionFunctionSpec direct =
+        Serde.fromJson(withoutConstants.toString(), HashPartitionFunctionSpec.class);
+    assertEmptyConstants(direct, original);
+
+    final PlanNode scan =
+        SerdeTests.newSampleTableScanNode("id-1", SerdeTests.newSampleOutputType());
+    final LocalPartitionNode node =
+        new LocalPartitionNode("id-2", List.of(scan), "HASH", false, spec);
+    final ObjectNode nodeOriginal = (ObjectNode) Serde.parseTree(Serde.toPrettyJson(node));
+    Assert.assertTrue(nodeOriginal.get("partitionFunctionSpec").has("constants"));
+    final ObjectNode nodeWithoutConstants = nodeOriginal.deepCopy();
+    ((ObjectNode) nodeWithoutConstants.get("partitionFunctionSpec")).remove("constants");
+
+    final LocalPartitionNode restored =
+        Serde.fromJson(nodeWithoutConstants.toString(), LocalPartitionNode.class);
+    Assert.assertTrue(restored.getPartitionFunctionSpec() instanceof HashPartitionFunctionSpec);
+    final HashPartitionFunctionSpec nested =
+        (HashPartitionFunctionSpec) restored.getPartitionFunctionSpec();
+    Assert.assertEquals(List.of(0), nested.getKeyChannels());
+    assertEmptyConstants(nested, (ObjectNode) nodeOriginal.get("partitionFunctionSpec"));
+  }
+
+  // The deserialized spec has an empty, non-null constant list, and serializing it again writes
+  // the field as an empty list - the same JSON the two-argument constructor produces.
+  private static void assertEmptyConstants(HashPartitionFunctionSpec spec, JsonNode expectedJson) {
+    Assert.assertNotNull(spec.getConstants());
+    Assert.assertTrue(spec.getConstants().isEmpty());
+    Assert.assertEquals(expectedJson, Serde.parseTree(Serde.toPrettyJson(spec)));
+  }
+
   @Test
   public void testTwoArgHashPartitionSpecHasNoConstants() {
     final HashPartitionFunctionSpec spec =

@@ -26,9 +26,12 @@ import io.github.zhztheplayer.velox4j.serializable.ISerializable;
 import io.github.zhztheplayer.velox4j.type.Type;
 
 /**
- * The keyed-state configuration of a stateful operator as declared by the plan: which input
- * channels make up the user key, and the key column types. Pure serializable plan data; the keyed
- * state itself is built from this spec in the operator's initializeStateBackend.
+ * The plan-side declaration of a stateful operator's state key: which input channels make up the
+ * user key, and the key column types. It is not a descriptor of a stored state - it carries no
+ * state name, value type, TTL or backend choice; those belong to the state descriptors and to
+ * {@link KeyedStateBackendParameters}, the task-side half the keyed state is built from together
+ * with this spec in the operator's initializeStateBackend. The class name mirrors the C++ plan
+ * class and its serde name. Pure serializable plan data.
  */
 public class KeyedStateSpec extends ISerializable {
   private final List<Integer> keyChannels;
