@@ -68,8 +68,10 @@ import io.github.zhztheplayer.velox4j.type.RowType;
  * and the changelog reaches the Java side through the merged $row_kind column. The mirror covers
  * the upstream fields, the three rank fields (rankStart, the nested KeyedStateSpec, inputType) and
  * the core TopN child as the sort specification and rankEnd carrier; the required-key fail-loud
- * covers cacheSize and the three new keys. The KeyGroupPartitionFunctionSpec mirror keeps its
- * upstream serde coverage.
+ * covers cacheSize and the three new keys. The execution chain runs the grouped TopN forms with and
+ * without the row number and the grouped Top1 form with and without the row number (the [1,1] rank
+ * range: one stored row per key, +I for the first row, (-U, +U) for a strictly better row). The
+ * KeyGroupPartitionFunctionSpec mirror keeps its upstream serde coverage.
  */
 public class StreamTopNNodeSerdeTest {
   private static final String CONNECTOR_ID = "connector-external-stream";
@@ -237,9 +239,9 @@ public class StreamTopNNodeSerdeTest {
     }
   }
 
-  // The TopNNode-child shape without the row number: v ascending, window end 2, the partition
-  // key k.
-  private StreamTopNNode noRankTopNNode(String id, Long rankStart, Long cacheSize) {
+  // The TopNNode-child shape without the row number: v ascending, the given window end, the
+  // partition key k.
+  private StreamTopNNode noRankTopNNode(String id, Long rankStart, Long cacheSize, int count) {
     return new StreamTopNNode(
         id,
         List.of(new EmptyNode(inputType())),
@@ -247,7 +249,7 @@ public class StreamTopNNodeSerdeTest {
             id + "-child",
             List.of(FieldAccessTypedExpr.create(new BigIntType(), "v")),
             List.of(new SortOrder(true, true)),
-            2,
+            count,
             false,
             List.of(new EmptyNode(inputType()))),
         hashSpec(List.of(1)),
@@ -256,6 +258,35 @@ public class StreamTopNNodeSerdeTest {
         false,
         cacheSize,
         rankStart,
+        new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
+        inputType());
+  }
+
+  private StreamTopNNode noRankTopNNode(String id, Long rankStart, Long cacheSize) {
+    return noRankTopNNode(id, rankStart, cacheSize, 2);
+  }
+
+  // The grouped Top1 ranker with the row number: the TopNRowNumberNode child over v ascending
+  // with limit 1 and rankStart 1 - the [1,1] rank range the native planner routes to the
+  // FastTop1Ranker operator - and the partition key k.
+  private StreamTopNNode groupedTop1Node() {
+    return new StreamTopNNode(
+        "rank-top1",
+        List.of(new EmptyNode(inputType())),
+        new TopNRowNumberNode(
+            "rank-top1-child",
+            List.of(),
+            List.of(FieldAccessTypedExpr.create(new BigIntType(), "v")),
+            List.of(new SortOrder(true, true)),
+            null,
+            1,
+            List.of(new EmptyNode(inputType()))),
+        hashSpec(List.of(1)),
+        outputTypeWithRank(),
+        true,
+        true,
+        10000L,
+        1L,
         new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
         inputType());
   }
@@ -288,6 +319,35 @@ public class StreamTopNNodeSerdeTest {
     Assert.assertArrayEquals(new long[] {30, 20, 30, 10}, out.values);
     Assert.assertArrayEquals(new long[] {-1, -1, -1, -1}, out.ranks);
     Assert.assertArrayEquals(new byte[] {0, 0, 3, 0}, out.rowKinds);
+  }
+
+  // The execution chain of the grouped Top1 rank range with the row number: the first row of the
+  // key emits +I, the strictly better row replaces it with (-U, +U), the worse row is dropped -
+  // every emitted row carries rank 1 and no -D ever appears.
+  @Test
+  public void testGroupedTop1Execution() throws InterruptedException {
+    final StatefulRecordOutput out =
+        runRankQuery(groupedTop1Node(), new long[] {1, 1, 1}, new long[] {30, 20, 40});
+    Assert.assertArrayEquals(new long[] {1, 1, 1}, out.keys);
+    Assert.assertArrayEquals(new long[] {30, 30, 20}, out.values);
+    Assert.assertArrayEquals(new long[] {1, 1, 1}, out.ranks);
+    Assert.assertArrayEquals(new byte[] {0, 1, 2}, out.rowKinds);
+  }
+
+  // The execution chain of the grouped Top1 rank range without the row number: the TopNNode
+  // child with count 1 takes the same Top1 path - (-U, +U) on a replacement, never the -D/+I of
+  // the TopN eviction - and the output carries no rank column.
+  @Test
+  public void testGroupedTop1WithoutRowNumberExecution() throws InterruptedException {
+    final StatefulRecordOutput out =
+        runRankQuery(
+            noRankTopNNode("rank-top1-norank", 1L, 10000L, 1),
+            new long[] {1, 1, 1},
+            new long[] {30, 20, 40});
+    Assert.assertArrayEquals(new long[] {1, 1, 1}, out.keys);
+    Assert.assertArrayEquals(new long[] {30, 30, 20}, out.values);
+    Assert.assertArrayEquals(new long[] {-1, -1, -1}, out.ranks);
+    Assert.assertArrayEquals(new byte[] {0, 1, 2}, out.rowKinds);
   }
 
   // The cacheSize plan field crosses to the native side with its explicit value (the native
