@@ -33,12 +33,12 @@ import io.github.zhztheplayer.velox4j.type.Type;
  * with this spec in the operator's initializeStateBackend. The class name mirrors the C++ plan
  * class and its serde name. Pure serializable plan data.
  */
-public class KeyedStateSpec extends ISerializable {
+public class StateKeySpec extends ISerializable {
   private final List<Integer> keyChannels;
   private final List<Type> keyTypes;
 
   @JsonCreator
-  public KeyedStateSpec(
+  public StateKeySpec(
       @JsonProperty("keyChannels") List<Integer> keyChannels,
       @JsonProperty("keyTypes") List<Type> keyTypes) {
     this.keyChannels = keyChannels;

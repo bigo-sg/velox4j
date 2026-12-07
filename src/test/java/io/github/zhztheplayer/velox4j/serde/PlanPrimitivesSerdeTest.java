@@ -31,7 +31,7 @@ import io.github.zhztheplayer.velox4j.plan.LocalPartitionNode;
 import io.github.zhztheplayer.velox4j.plan.PartitionFunctionSpec;
 import io.github.zhztheplayer.velox4j.plan.PlanNode;
 import io.github.zhztheplayer.velox4j.serializable.ISerializable;
-import io.github.zhztheplayer.velox4j.stateful.KeyedStateSpec;
+import io.github.zhztheplayer.velox4j.stateful.StateKeySpec;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.BigIntType;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
@@ -74,10 +74,10 @@ public class PlanPrimitivesSerdeTest {
   }
 
   @Test
-  public void testKeyedStateSpecRoundTrip() {
+  public void testStateKeySpecRoundTrip() {
     final List<Type> keyTypes = List.of(new IntegerType(), new BigIntType());
-    final KeyedStateSpec spec = new KeyedStateSpec(List.of(0, 2), keyTypes);
-    final KeyedStateSpec out = roundTrip(spec, KeyedStateSpec.class);
+    final StateKeySpec spec = new StateKeySpec(List.of(0, 2), keyTypes);
+    final StateKeySpec out = roundTrip(spec, StateKeySpec.class);
     Assert.assertEquals(List.of(0, 2), out.getKeyChannels());
     // Type has neither equals nor toString: compare the JSON of each type.
     Assert.assertEquals(keyTypes.size(), out.getKeyTypes().size());
@@ -89,12 +89,12 @@ public class PlanPrimitivesSerdeTest {
   // The spec is a registered ISerializable: JSON that names the type resolves to the concrete
   // class even when the caller only names the base type.
   @Test
-  public void testKeyedStateSpecResolvesThroughTheRegistry() {
-    final KeyedStateSpec spec = new KeyedStateSpec(List.of(1), List.of(new BigIntType()));
+  public void testStateKeySpecResolvesThroughTheRegistry() {
+    final StateKeySpec spec = new StateKeySpec(List.of(1), List.of(new BigIntType()));
     final String json = Serde.toPrettyJson(spec);
-    Assert.assertEquals("KeyedStateSpec", Serde.parseTree(json).get("name").asText());
+    Assert.assertEquals("StateKeySpec", Serde.parseTree(json).get("name").asText());
     final ISerializable out = Serde.fromJson(json, ISerializable.class);
-    Assert.assertTrue(out instanceof KeyedStateSpec);
+    Assert.assertTrue(out instanceof StateKeySpec);
     Assert.assertEquals(Serde.parseTree(json), Serde.parseTree(Serde.toPrettyJson(out)));
   }
 
