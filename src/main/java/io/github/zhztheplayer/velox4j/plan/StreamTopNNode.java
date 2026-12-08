@@ -38,6 +38,7 @@ public class StreamTopNNode extends PlanNode {
   private final Long rankStart;
   private final KeyedStateSpec keyedStateSpec;
   private final RowType inputType;
+  private final Boolean firstN;
 
   @JsonCreator
   public StreamTopNNode(
@@ -51,7 +52,8 @@ public class StreamTopNNode extends PlanNode {
       @JsonProperty("cacheSize") Long cacheSize,
       @JsonProperty("rankStart") Long rankStart,
       @JsonProperty("keyedStateSpec") KeyedStateSpec keyedStateSpec,
-      @JsonProperty("inputType") RowType inputType) {
+      @JsonProperty("inputType") RowType inputType,
+      @JsonProperty("firstN") Boolean firstN) {
     super(id);
     this.sources = sources;
     this.topN = topN;
@@ -59,16 +61,19 @@ public class StreamTopNNode extends PlanNode {
     this.outputType = outputType;
     this.generateUpdateBefore = generateUpdateBefore;
     this.outputRankNumber = outputRankNumber;
-    // The three keys are required: the plan JSON is regenerated per task
+    // The five keys are required: the plan JSON is regenerated per task
     // over JNI and there is no persisted format, so a missing key is a real
     // field mismatch between the writer and this mirror and fails loud
     // instead of deserializing as a default (the C++ side reads them
-    // unconditionally and checks the spec and the input type non-null).
+    // unconditionally and checks the spec and the input type non-null; the
+    // firstN flag decides the rank operator class, so a silent false would
+    // route a FirstN plan to the Top1 or TopN operator).
     this.cacheSize = Objects.requireNonNull(cacheSize, "StreamTopNNode.cacheSize is required");
     this.rankStart = Objects.requireNonNull(rankStart, "StreamTopNNode.rankStart is required");
     this.keyedStateSpec =
         Objects.requireNonNull(keyedStateSpec, "StreamTopNNode.keyedStateSpec is required");
     this.inputType = Objects.requireNonNull(inputType, "StreamTopNNode.inputType is required");
+    this.firstN = Objects.requireNonNull(firstN, "StreamTopNNode.firstN is required");
   }
 
   @Override
@@ -119,5 +124,11 @@ public class StreamTopNNode extends PlanNode {
   @JsonGetter("inputType")
   public RowType getInputType() {
     return inputType;
+  }
+
+  /** The FirstN shape flag: the translation identified a single proctime ascending sort key. */
+  @JsonGetter("firstN")
+  public Boolean firstN() {
+    return firstN;
   }
 }
