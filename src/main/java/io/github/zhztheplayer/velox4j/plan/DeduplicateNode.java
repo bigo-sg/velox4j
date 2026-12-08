@@ -22,35 +22,45 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import io.github.zhztheplayer.velox4j.stateful.KeyedStateSpec;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 public class DeduplicateNode extends PlanNode {
   private final List<PlanNode> sources;
   private final RowType outputType;
-  private Long minRetentionTime;
-  private Integer rowtimeIndex;
-  private Boolean generateUpdateBefore;
-  private Boolean generateInsert;
-  private Boolean keepLastRow;
+  private final RowType inputType;
+  private final KeyedStateSpec keyedStateSpec;
+  private final Long minRetentionTime;
+  private final Integer rowtimeIndex;
+  private final Boolean generateUpdateBefore;
+  private final Boolean generateInsert;
+  private final Boolean keepLastRow;
+  private final Integer proctimeIndex;
 
   @JsonCreator
   public DeduplicateNode(
       @JsonProperty("id") String id,
       @JsonProperty("sources") List<PlanNode> sources,
       @JsonProperty("outputType") RowType outputType,
+      @JsonProperty("inputType") RowType inputType,
       @JsonProperty("minRetentionTime") Long minRetentionTime,
       @JsonProperty("rowtimeIndex") Integer rowtimeIndex,
       @JsonProperty("generateUpdateBefore") Boolean generateUpdateBefore,
       @JsonProperty("generateInsert") Boolean generateInsert,
-      @JsonProperty("keepLastRow") Boolean keepLastRow) {
+      @JsonProperty("keepLastRow") Boolean keepLastRow,
+      @JsonProperty("proctimeIndex") Integer proctimeIndex,
+      @JsonProperty("keyedStateSpec") KeyedStateSpec keyedStateSpec) {
     super(id);
     this.sources = sources;
     this.outputType = outputType;
+    this.inputType = inputType == null ? outputType : inputType;
     this.minRetentionTime = minRetentionTime;
     this.rowtimeIndex = rowtimeIndex;
     this.generateUpdateBefore = generateUpdateBefore;
     this.generateInsert = generateInsert;
     this.keepLastRow = keepLastRow;
+    this.proctimeIndex = proctimeIndex == null ? -1 : proctimeIndex;
+    this.keyedStateSpec = keyedStateSpec;
   }
 
   @Override
@@ -61,6 +71,16 @@ public class DeduplicateNode extends PlanNode {
   @JsonGetter("outputType")
   public RowType getOutputType() {
     return outputType;
+  }
+
+  @JsonGetter("inputType")
+  public RowType getInputType() {
+    return inputType;
+  }
+
+  @JsonGetter("keyedStateSpec")
+  public KeyedStateSpec getKeyedStateSpec() {
+    return keyedStateSpec;
   }
 
   @JsonGetter("minRetentionTime")
@@ -74,17 +94,22 @@ public class DeduplicateNode extends PlanNode {
   }
 
   @JsonGetter("generateUpdateBefore")
-  public Boolean generateUpdateBefore() {
+  public Boolean getGenerateUpdateBefore() {
     return generateUpdateBefore;
   }
 
   @JsonGetter("generateInsert")
-  public Boolean generateInsert() {
+  public Boolean getGenerateInsert() {
     return generateInsert;
   }
 
   @JsonGetter("keepLastRow")
-  public Boolean keepLastRow() {
+  public Boolean getKeepLastRow() {
     return keepLastRow;
+  }
+
+  @JsonGetter("proctimeIndex")
+  public Integer getProctimeIndex() {
+    return proctimeIndex;
   }
 }

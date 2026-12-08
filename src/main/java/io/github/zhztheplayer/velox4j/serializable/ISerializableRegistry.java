@@ -70,6 +70,7 @@ import io.github.zhztheplayer.velox4j.serde.Serde;
 import io.github.zhztheplayer.velox4j.serde.SerdeRegistry;
 import io.github.zhztheplayer.velox4j.serde.SerdeRegistryFactory;
 import io.github.zhztheplayer.velox4j.stateful.KeyedStateBackendParameters;
+import io.github.zhztheplayer.velox4j.stateful.KeyedStateSpec;
 import io.github.zhztheplayer.velox4j.stateful.RocksDBKeyedStateBackendParameters;
 import io.github.zhztheplayer.velox4j.type.ArrayType;
 import io.github.zhztheplayer.velox4j.type.BigIntType;
@@ -223,6 +224,7 @@ public final class ISerializableRegistry {
     NAME_REGISTRY.registerClass("GroupWindowAggregationNode", GroupWindowAggregationNode.class);
     NAME_REGISTRY.registerClass("GroupWindowAggsHandlerNode", GroupWindowAggsHandlerNode.class);
     NAME_REGISTRY.registerClass("DeduplicateNode", DeduplicateNode.class);
+    NAME_REGISTRY.registerClass("KeyedStateSpec", KeyedStateSpec.class);
     NAME_REGISTRY.registerClass("StreamTopNNode", StreamTopNNode.class);
     NAME_REGISTRY.registerClass("StreamRankNode", StreamRankNode.class);
     NAME_REGISTRY.registerClass("TopNNode", TopNNode.class);
