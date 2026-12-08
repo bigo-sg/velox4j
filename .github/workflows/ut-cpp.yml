@@ -55,7 +55,20 @@ jobs:
           restore-keys: |
             ut-cpp-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-
             ut-cpp-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check out the pinned Velox (velox PR branch)
+        run: |
+          # Dev pin: velox-ref.txt names a commit of the velox PR branch
+          # (bigo-sg/velox#103) until that PR merges; the build then uses
+          # this checkout instead of fetching bigo-sg/velox.
+          mkdir -p "${GITHUB_WORKSPACE}/.velox-pr"
+          cd "${GITHUB_WORKSPACE}/.velox-pr"
+          git init -q
+          git remote add origin https://github.com/AnissaLiu/velox.git
+          git fetch -q --depth 1 origin "$(cat "${GITHUB_WORKSPACE}/src/main/cpp/velox-ref.txt")"
+          git checkout -q FETCH_HEAD
       - name: Build and run C++ tests
+        env:
+          VELOX4J_VELOX_SOURCE_DIR: ${{ github.workspace }}/.velox-pr
         run: bash src/main/cpp/test.sh
       - name: Save Ccache
         if: always()
