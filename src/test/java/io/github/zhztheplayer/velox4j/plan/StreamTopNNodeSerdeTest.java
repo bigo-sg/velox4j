@@ -64,14 +64,16 @@ import io.github.zhztheplayer.velox4j.type.RowType;
 /**
  * StreamTopNNode serde (Java construct -> plan JSON -> native deserialization) plus the execution
  * chain: a scan/rank StatefulPlanNode tree built in Java as the upstream three-piece shape
- * (StreamRankNode -> StreamTopNNode -> TopN child) runs the native AppendOnlyTopNRanker end to end
- * and the changelog reaches the Java side through the merged $row_kind column. The mirror covers
- * the upstream fields, the three rank fields (rankStart, the nested KeyedStateSpec, inputType) and
- * the core TopN child as the sort specification and rankEnd carrier; the required-key fail-loud
- * covers cacheSize and the three new keys. The execution chain runs the grouped TopN forms with and
- * without the row number and the grouped Top1 form with and without the row number (the [1,1] rank
- * range: one stored row per key, +I for the first row, (-U, +U) for a strictly better row). The
- * KeyGroupPartitionFunctionSpec mirror keeps its upstream serde coverage.
+ * (StreamRankNode -> StreamTopNNode -> TopN child) runs the native rank operators end to end and
+ * the changelog reaches the Java side through the merged $row_kind column. The mirror covers the
+ * upstream fields, the four rank fields (rankStart, the nested KeyedStateSpec, inputType and the
+ * firstN flag) and the core TopN child as the sort specification and rankEnd carrier; the
+ * required-key fail-loud covers cacheSize and the four rank keys. The execution chain runs the
+ * grouped TopN forms with and without the row number, the grouped Top1 form with and without the
+ * row number (the [1,1] rank range: one stored row per key, +I for the first row, (-U, +U) for a
+ * strictly better row) and the grouped FirstN form (the firstN flag: the first N rows of a key in
+ * arrival order with their arrival rank, +I only). The KeyGroupPartitionFunctionSpec mirror keeps
+ * its upstream serde coverage.
  */
 public class StreamTopNNodeSerdeTest {
   private static final String CONNECTOR_ID = "connector-external-stream";
@@ -149,7 +151,8 @@ public class StreamTopNNodeSerdeTest {
         10000L,
         1L,
         new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-        inputType());
+        inputType(),
+        false);
   }
 
   private StreamRankNode rankNodeOf(StreamTopNNode ranker, RowType outputType) {
@@ -190,7 +193,8 @@ public class StreamTopNNodeSerdeTest {
             777L,
             2L,
             new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-            inputType());
+            inputType(),
+            false);
     final JsonNode tree = Serde.parseTree(Serde.toPrettyJson(in));
     Assert.assertEquals("StreamTopNNode", tree.get("name").asText());
     Assert.assertEquals("id-topn", tree.get("id").asText());
@@ -198,6 +202,7 @@ public class StreamTopNNodeSerdeTest {
     Assert.assertEquals(2L, tree.get("rankStart").asLong());
     Assert.assertTrue(tree.get("outputRankNumber").asBoolean());
     Assert.assertFalse(tree.get("generateUpdateBefore").asBoolean());
+    Assert.assertFalse(tree.get("firstN").asBoolean());
     // The nested spec carries the registry name the native deserializer dispatches on.
     Assert.assertEquals("KeyedStateSpec", tree.get("keyedStateSpec").get("name").asText());
     Assert.assertEquals(0, tree.get("keyedStateSpec").get("keyChannels").get(0).asInt());
@@ -259,7 +264,8 @@ public class StreamTopNNodeSerdeTest {
         cacheSize,
         rankStart,
         new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-        inputType());
+        inputType(),
+        false);
   }
 
   private StreamTopNNode noRankTopNNode(String id, Long rankStart, Long cacheSize) {
@@ -288,7 +294,61 @@ public class StreamTopNNodeSerdeTest {
         10000L,
         1L,
         new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-        inputType());
+        inputType(),
+        false);
+  }
+
+  // The grouped FirstN ranker with the row number: the TopNRowNumberNode child over v ascending
+  // with limit 2 and rankStart 1 - the (1,2) window - under the firstN flag the native planner
+  // routes ahead of the range identification to the AppendOnlyFirstNRanker operator (the flag is
+  // the identification result; the proctime sort key itself is a plain timestamp on this side).
+  private StreamTopNNode groupedFirstNNode() {
+    return new StreamTopNNode(
+        "rank-firstn",
+        List.of(new EmptyNode(inputType())),
+        new TopNRowNumberNode(
+            "rank-firstn-child",
+            List.of(),
+            List.of(FieldAccessTypedExpr.create(new BigIntType(), "v")),
+            List.of(new SortOrder(true, true)),
+            null,
+            2,
+            List.of(new EmptyNode(inputType()))),
+        hashSpec(List.of(1)),
+        outputTypeWithRank(),
+        true,
+        true,
+        10000L,
+        1L,
+        new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
+        inputType(),
+        true);
+  }
+
+  // The execution chain of the grouped FirstN shape: the first two rows of each key emit +I with
+  // their arrival rank (1, 2), the third row of a key is dropped - never a -U, +U or -D, and the
+  // sort-key values do not decide anything (the better row 10 arrives last and is dropped).
+  @Test
+  public void testGroupedFirstNExecution() throws InterruptedException {
+    final StatefulRecordOutput out =
+        runRankQuery(groupedFirstNNode(), new long[] {1, 1, 1, 2}, new long[] {30, 20, 10, 40});
+    Assert.assertArrayEquals(new long[] {1, 1, 2}, out.keys);
+    Assert.assertArrayEquals(new long[] {30, 20, 40}, out.values);
+    Assert.assertArrayEquals(new long[] {1, 2, 1}, out.ranks);
+    Assert.assertArrayEquals(new byte[] {0, 0, 0}, out.rowKinds);
+  }
+
+  // The firstN flag crosses to the native side with its value: a firstN node parses through the
+  // native create (the flag and the plan are consistent there) and the wire carries the key.
+  @Test
+  public void testStreamTopNNodeFirstNSerdeRoundTrip() throws Exception {
+    final StreamTopNNode in = groupedFirstNNode();
+    Assert.assertTrue(in.firstN());
+    final JsonNode tree = Serde.parseTree(Serde.toPrettyJson(in));
+    Assert.assertTrue(tree.get("firstN").asBoolean());
+    Assert.assertEquals(1L, tree.get("rankStart").asLong());
+    Assert.assertEquals(2, tree.get("topN").get("limit").asInt());
+    assertNativeAccepts(in);
   }
 
   // The execution chain: scan (ExternalStream) -> StreamRankNode{StreamTopNNode} -> the native
@@ -367,7 +427,8 @@ public class StreamTopNNodeSerdeTest {
             777L,
             1L,
             new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-            inputType());
+            inputType(),
+            false);
     Assert.assertEquals(777L, (long) in.getCacheSize());
     Assert.assertEquals(777L, Serde.parseTree(Serde.toPrettyJson(in)).get("cacheSize").asLong());
     assertNativeAccepts(in);
@@ -375,9 +436,10 @@ public class StreamTopNNodeSerdeTest {
 
   // The cacheSize plan field is required: the plan JSON is regenerated per task over JNI, so a
   // constructor null is a real field mismatch and fails loud instead of landing on the native
-  // table.exec.rank.topn-cache-size default of 10000. The three rank fields (rankStart,
-  // keyedStateSpec, inputType) are required the same way. A plan JSON without one of the keys
-  // fails loud on the native read side (the velox AppendOnlyTopNRankerTest).
+  // table.exec.rank.topn-cache-size default of 10000. The rank fields (rankStart, keyedStateSpec,
+  // inputType) and the firstN flag are required the same way. A plan JSON without one of the keys
+  // fails loud on the native read side (the velox AppendOnlyTopNRankerTest and
+  // AppendOnlyFirstNRankerTest).
   @Test
   public void testStreamTopNNodeCacheSizeRequired() {
     Assert.assertThrows(
@@ -394,7 +456,8 @@ public class StreamTopNNodeSerdeTest {
                 null,
                 1L,
                 new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-                inputType()));
+                inputType(),
+                false));
     Assert.assertThrows(
         NullPointerException.class,
         () ->
@@ -409,7 +472,8 @@ public class StreamTopNNodeSerdeTest {
                 10000L,
                 null,
                 new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
-                inputType()));
+                inputType(),
+                false));
     Assert.assertThrows(
         NullPointerException.class,
         () ->
@@ -424,7 +488,8 @@ public class StreamTopNNodeSerdeTest {
                 10000L,
                 1L,
                 null,
-                inputType()));
+                inputType(),
+                false));
     Assert.assertThrows(
         NullPointerException.class,
         () ->
@@ -439,6 +504,23 @@ public class StreamTopNNodeSerdeTest {
                 10000L,
                 1L,
                 new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
+                null,
+                false));
+    Assert.assertThrows(
+        NullPointerException.class,
+        () ->
+            new StreamTopNNode(
+                "id-topn-null-firstn",
+                List.of(new EmptyNode(inputType())),
+                groupedTopNNode().getTopN(),
+                hashSpec(List.of(1)),
+                outputTypeWithRank(),
+                true,
+                true,
+                10000L,
+                1L,
+                new KeyedStateSpec(List.of(0), List.of(new BigIntType())),
+                inputType(),
                 null));
   }
 
