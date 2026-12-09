@@ -46,8 +46,8 @@
 #include <velox/experimental/stateful/InternalTimerService.h>
 #include <velox/experimental/stateful/StatefulOperator.h>
 #include <velox/experimental/stateful/StatefulPlanNode.h>
-#include <velox/experimental/stateful/state/RocksDBStateBackend.h>
 #include <velox/experimental/stateful/state/StateBackend.h>
+#include <velox/experimental/stateful/state/rocksdb/RocksDBStateBackend.h>
 #include <velox/experimental/stateful/udf/Register.h>
 #include <velox/functions/flinksql/registration/RegistrationFunctions.h>
 #include <velox/functions/lib/Re2Functions.h>
