@@ -55,11 +55,23 @@ jobs:
           key: ut-java-ut-ubuntu24-${{runner.arch}}-ccache-${{github.sha}}
           restore-keys: |
             ut-java-ut-ubuntu24-${{runner.arch}}-ccache-
+      - name: Check out the pinned Velox (velox PR branch)
+        run: |
+          # Dev pin: velox-ref.txt names a commit of the velox PR branch
+          # (bigo-sg/velox#103) until that PR merges; the build then uses
+          # this checkout instead of fetching bigo-sg/velox.
+          mkdir -p "${GITHUB_WORKSPACE}/.velox-pr"
+          cd "${GITHUB_WORKSPACE}/.velox-pr"
+          git init -q
+          git remote add origin https://github.com/AnissaLiu/velox.git
+          git fetch -q --depth 1 origin "$(cat "${GITHUB_WORKSPACE}/src/main/cpp/velox-ref.txt")"
+          git checkout -q FETCH_HEAD
       - name: Run setup script / Build and run UTs
         run: |
           docker run -v ${{ github.workspace }}:/velox4j -w / ubuntu:24.04 bash -c "
             export CCACHE_DIR=/velox4j/.ccache
             export CCACHE_MAXSIZE=3000M
+            export VELOX4J_VELOX_SOURCE_DIR=/velox4j/.velox-pr
             cd /velox4j
             bash .github/workflows/scripts/ut-java/setup-ubuntu24.sh
             mvn clean test
