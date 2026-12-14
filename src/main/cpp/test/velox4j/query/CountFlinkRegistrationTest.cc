@@ -48,7 +48,9 @@ class CountFlinkRegistrationTest : public testing::Test {
   }
 };
 
-TEST_F(CountFlinkRegistrationTest, countStarAndExpressionUseFlinkImplementation) {
+TEST_F(
+    CountFlinkRegistrationTest,
+    countStarAndExpressionUseFlinkImplementation) {
   expectRetractable({});
   expectRetractable({BIGINT()});
 }
