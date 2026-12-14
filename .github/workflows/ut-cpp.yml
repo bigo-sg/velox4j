@@ -19,36 +19,47 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 8 * * *"
+  pull_request:
+    types: [ opened, reopened, synchronize ]
+    branches:
+      - 'gluten-20260829'
+  push:
+    branches:
+      - 'gluten-20260829'
 
 concurrency:
   group: ${{ github.repository }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-
-  ut-centos7:
-    runs-on: ubuntu-latest
+  ut-ubuntu24:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/lgbo-ustc/velox4j:latest
+    defaults:
+      run:
+        shell: bash
     env:
-      HOST_CCACHE_DIR: "${{ github.workspace }}/.ccache"
+      CCACHE_DIR: "${{ github.workspace }}/.ccache"
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
+      - name: Fix git permissions
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+      - name: Ensure ccache directory exists
+        run: mkdir -p "${CCACHE_DIR}"
       - name: Restore Ccache
         uses: actions/cache/restore@v4
         with:
-          path: '${{ env.HOST_CCACHE_DIR }}'
-          key: ut-cpp-ut-centos7-ccache-${{github.sha}}
+          path: '${{ env.CCACHE_DIR }}'
+          key: ut-cpp-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            ut-cpp-ut-centos7-ccache-
-      - name: Run setup script / Build and run UTs
-        run: |
-          docker run -v ${{ github.workspace }}:/work -w /work centos:7 bash -c "
-            export CCACHE_DIR=/work/.ccache
-            export CCACHE_MAXSIZE=3000M
-            bash .github/workflows/scripts/ut-cpp/setup-centos7.sh
-            bash src/main/cpp/test.sh
-          "
+            ut-cpp-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-
+            ut-cpp-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build and run C++ tests
+        run: bash src/main/cpp/test.sh
       - name: Save Ccache
+        if: always()
         uses: actions/cache/save@v4
         with:
-          path: '${{ env.HOST_CCACHE_DIR }}'
-          key: ut-cpp-ut-centos7-ccache-${{github.sha}}
+          path: '${{ env.CCACHE_DIR }}'
+          key: ut-cpp-${{ runner.os }}-${{ runner.arch }}-${{ github.ref_name }}-${{ github.sha }}

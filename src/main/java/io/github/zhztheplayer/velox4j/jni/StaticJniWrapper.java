@@ -38,6 +38,8 @@ public class StaticJniWrapper {
 
   native void releaseCppObject(long objectId);
 
+  native void releaseSessionResources(long sessionId);
+
   // For UpIterator.
   native int upIteratorAdvance(long id);
 
@@ -62,7 +64,9 @@ public class StaticJniWrapper {
   // For BaseVector / RowVector / SelectivityVector.
   native void baseVectorToArrow(long rvid, long cSchema, long cArray);
 
-  native String baseVectorSerialize(long[] id);
+  native byte[] baseVectorSerialize(long[] id);
+
+  native byte[] baseVectorSerializeLegacy(long[] id);
 
   native String baseVectorGetType(long id);
 

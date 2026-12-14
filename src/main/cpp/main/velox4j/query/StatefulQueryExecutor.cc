@@ -106,10 +106,14 @@ UpIterator::State StatefulSerialTask::advance() {
     hasPendingState_ = false;
     return pendingState_;
   }
-  if (blockingFuture_.valid()) {
-    return State::BLOCKED;
-  }
   VELOX_CHECK_NULL(pending_);
+  // Do not short-circuit on a cached ContinueFuture.
+  // gluten-flink OneInput/TwoInput only call advance() (no waitFor) and rely
+  // on each advance() entering StatefulTask::next() so that:
+  // 1) put()+advance() can observe newly queued input;
+  // 2) idle/watermark drains keep running checkWatermarkStatus().
+  // Drop any cached future; BlockingQueue::read replaces stale promises.
+  blockingFuture_ = ContinueFuture::makeEmpty();
   return advance0(false);
 }
 
@@ -218,19 +222,30 @@ UpIterator::State StatefulSerialTask::advance0(bool wait) {
     int32_t retCode = 0;
     auto future = ContinueFuture::makeEmpty();
     auto out = task_->next(&future, retCode);
+    if (out != nullptr) {
+      // StatefulTask::next may return pending output (e.g.
+      // WatermarkStatus.IDLE) together with a valid ContinueFuture when a
+      // blocked input becomes idle. Return the pending output while retaining
+      // the blocking future.
+      pending_ = std::move(out);
+      if (future.valid() && !future.isReady()) {
+        blockingFuture_ = std::move(future);
+      }
+      return State::AVAILABLE;
+    }
     if (future.valid()) {
-      VELOX_CHECK_NULL(
-          out, "Expected blocked state but got non-null stateful output");
+      // Future may already be ready when BlockingQueue::put fulfilled the
+      // promise before this next() extracted it. Retry immediately so
+      // put()+advance() without waitFor (gluten-flink) can read the data.
+      if (future.isReady()) {
+        continue;
+      }
       if (!wait) {
         blockingFuture_ = std::move(future);
         return State::BLOCKED;
       }
       std::move(future).wait(std::chrono::seconds(1));
       continue;
-    }
-    if (out != nullptr) {
-      pending_ = std::move(out);
-      return State::AVAILABLE;
     }
     if (retCode == 1) {
       return State::FINISHED;

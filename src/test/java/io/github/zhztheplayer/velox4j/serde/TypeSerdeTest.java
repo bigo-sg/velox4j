@@ -105,7 +105,9 @@ public class TypeSerdeTest {
 
   @Test
   public void testTimestampType() {
-    SerdeTests.testISerializableRoundTrip(new TimestampType());
+    SerdeTests.testJavaBeanRoundTrip(new TimestampType());
+    // Velox's native TIMESTAMP type does not store precision or localZoned.
+    SerdeTests.testISerializableRoundTrip(new TimestampType(0, false));
   }
 
   @Test

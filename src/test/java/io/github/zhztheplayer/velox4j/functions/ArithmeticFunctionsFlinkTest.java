@@ -30,6 +30,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
@@ -52,6 +53,7 @@ import io.github.zhztheplayer.velox4j.plan.TableScanNode;
 import io.github.zhztheplayer.velox4j.query.Query;
 import io.github.zhztheplayer.velox4j.serde.Serde;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.BigIntType;
 import io.github.zhztheplayer.velox4j.type.DoubleType;
@@ -65,6 +67,7 @@ import io.github.zhztheplayer.velox4j.variant.IntegerValue;
  * back before execution, locking both the flinksql semantics and the plan serde at the bridge
  * layer.
  */
+@RunWith(AutoCloseNativeResources.class)
 public class ArithmeticFunctionsFlinkTest {
   private static MemoryManager memoryManager;
   private Session session;

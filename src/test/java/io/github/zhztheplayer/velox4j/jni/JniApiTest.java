@@ -26,14 +26,13 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.function.ThrowingRunnable;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
 import io.github.zhztheplayer.velox4j.connector.ExternalStream;
 import io.github.zhztheplayer.velox4j.data.BaseVector;
 import io.github.zhztheplayer.velox4j.data.BaseVectorTests;
 import io.github.zhztheplayer.velox4j.data.RowVector;
-import io.github.zhztheplayer.velox4j.exception.VeloxException;
 import io.github.zhztheplayer.velox4j.iterator.DownIterator;
 import io.github.zhztheplayer.velox4j.iterator.DownIterators;
 import io.github.zhztheplayer.velox4j.iterator.UpIterator;
@@ -42,6 +41,7 @@ import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.query.QueryExecutor;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.SampleQueryTests;
 import io.github.zhztheplayer.velox4j.test.TestThreads;
 import io.github.zhztheplayer.velox4j.test.UpIteratorTests;
@@ -53,6 +53,7 @@ import io.github.zhztheplayer.velox4j.variant.DoubleValue;
 import io.github.zhztheplayer.velox4j.variant.IntegerValue;
 import io.github.zhztheplayer.velox4j.variant.RealValue;
 
+@RunWith(AutoCloseNativeResources.class)
 public class JniApiTest {
   private static MemoryManager memoryManager;
 
@@ -85,14 +86,8 @@ public class JniApiTest {
   public void testCloseTwice() {
     final LocalSession session = createLocalSession(memoryManager);
     session.close();
-    Assert.assertThrows(
-        VeloxException.class,
-        new ThrowingRunnable() {
-          @Override
-          public void run() {
-            session.close();
-          }
-        });
+    // Session.close() is idempotent for production use.
+    session.close();
   }
 
   @Test
@@ -136,11 +131,11 @@ public class JniApiTest {
   public void testVectorSerdeEmpty() {
     final LocalSession session = createLocalSession(memoryManager);
     final JniApi jniApi = getJniApi(session);
-    final String serialized = StaticJniApi.get().baseVectorSerialize(Collections.emptyList());
+    final byte[] serialized = StaticJniApi.get().baseVectorSerialize(Collections.emptyList());
     final List<BaseVector> deserialized = jniApi.baseVectorDeserialize(serialized);
     Assert.assertTrue(deserialized.isEmpty());
-    final String serializedSecond = StaticJniApi.get().baseVectorSerialize(deserialized);
-    Assert.assertEquals(serialized, serializedSecond);
+    final byte[] serializedSecond = StaticJniApi.get().baseVectorSerialize(deserialized);
+    Assert.assertArrayEquals(serialized, serializedSecond);
     session.close();
     ;
   }
@@ -154,7 +149,7 @@ public class JniApiTest {
     final UpIterator itr = queryExecutor.execute();
     final RowVector vector = UpIteratorTests.collectSingleVector(itr);
     final List<RowVector> vectors = List.of(vector);
-    final String serialized = StaticJniApi.get().baseVectorSerialize(vectors);
+    final byte[] serialized = StaticJniApi.get().baseVectorSerialize(vectors);
     final List<BaseVector> deserialized = jniApi.baseVectorDeserialize(serialized);
     BaseVectorTests.assertEquals(vectors, deserialized);
     session.close();
@@ -170,7 +165,7 @@ public class JniApiTest {
     final UpIterator itr = queryExecutor.execute();
     final RowVector vector = UpIteratorTests.collectSingleVector(itr);
     final List<RowVector> vectors = List.of(vector, vector);
-    final String serialized = StaticJniApi.get().baseVectorSerialize(vectors);
+    final byte[] serialized = StaticJniApi.get().baseVectorSerialize(vectors);
     final List<BaseVector> deserialized = jniApi.baseVectorDeserialize(serialized);
     BaseVectorTests.assertEquals(vectors, deserialized);
     session.close();

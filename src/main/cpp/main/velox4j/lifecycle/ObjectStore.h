@@ -66,6 +66,9 @@ class ObjectStore {
     store->releaseInternal(resourceId);
   }
 
+  // Release all objects owned by this store before closing the session.
+  void releaseAll();
+
   template <typename T>
   static std::shared_ptr<T> retrieve(ObjectHandle handle) {
     ResourceHandle storeId =

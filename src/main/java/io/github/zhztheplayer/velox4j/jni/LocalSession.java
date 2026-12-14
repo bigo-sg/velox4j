@@ -30,9 +30,11 @@ import io.github.zhztheplayer.velox4j.write.TableWriteTraits;
 
 public class LocalSession implements Session {
   private final long id;
+  private boolean closed;
 
   LocalSession(long id) {
     this.id = id;
+    SessionHooks.notifyCreated(this);
   }
 
   private JniApi jniApi() {
@@ -43,6 +45,24 @@ public class LocalSession implements Session {
   @Override
   public long id() {
     return id;
+  }
+
+  @Override
+  public synchronized void close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    try {
+      // Always release session-owned native objects on production close.
+      StaticJniApi.get().releaseSessionResources(this);
+    } finally {
+      try {
+        Session.super.close();
+      } finally {
+        SessionHooks.notifyClosed(this);
+      }
+    }
   }
 
   @Override

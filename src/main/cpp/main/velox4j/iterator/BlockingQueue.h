@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <folly/executors/IOThreadPoolExecutor.h>
 #include "velox4j/connector/ExternalStream.h"
 
 namespace velox4j {
@@ -57,9 +56,7 @@ class BlockingQueue : public ExternalStream {
   void close();
 
   mutable std::mutex mutex_;
-  mutable std::condition_variable condVar_;
   std::queue<facebook::velox::RowVectorPtr> queue_;
-  std::unique_ptr<folly::IOThreadPoolExecutor> waitExecutor_;
   std::vector<facebook::velox::ContinuePromise> promises_{};
   State state_{OPEN};
 };

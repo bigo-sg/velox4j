@@ -44,6 +44,23 @@ ObjectStore::~ObjectStore() {
   stores().erase(storeId_);
 }
 
+void ObjectStore::releaseAll() {
+  while (true) {
+    std::shared_ptr<void> object;
+    {
+      const std::lock_guard<std::mutex> lock(mtx_);
+      if (aliveObjects_.empty()) {
+        break;
+      }
+      auto itr = aliveObjects_.rbegin();
+      object = store_.lookup(itr->first);
+      store_.erase(itr->first);
+      aliveObjects_.erase(itr->first);
+    }
+    object.reset();
+  }
+}
+
 void ObjectStore::releaseInternal(ResourceHandle handle) {
   const std::lock_guard<std::mutex> lock(mtx_);
   store_.erase(handle);

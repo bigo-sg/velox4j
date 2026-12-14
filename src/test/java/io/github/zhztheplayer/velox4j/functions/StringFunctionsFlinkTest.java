@@ -31,6 +31,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
@@ -48,6 +49,7 @@ import io.github.zhztheplayer.velox4j.expression.TypedExpr;
 import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.BooleanType;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
@@ -65,6 +67,7 @@ import io.github.zhztheplayer.velox4j.variant.VarCharValue;
  * empty LIKE pattern vacuously matches every input per the Flink 1.19.2 runtime (unlike the
  * SQL-standard reading that matches only the empty string).
  */
+@RunWith(AutoCloseNativeResources.class)
 public class StringFunctionsFlinkTest {
   private static MemoryManager memoryManager;
   private Session session;

@@ -16,15 +16,29 @@
 */
 package io.github.zhztheplayer.velox4j.data;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import org.apache.arrow.memory.BufferAllocator;
+import org.apache.arrow.memory.RootAllocator;
+import org.apache.arrow.vector.TimeStampNanoTZVector;
+import org.apache.arrow.vector.types.pojo.ArrowType;
+import org.apache.arrow.vector.types.pojo.FieldType;
 import org.junit.*;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.memory.AllocationListener;
 import io.github.zhztheplayer.velox4j.memory.MemoryManager;
 import io.github.zhztheplayer.velox4j.serde.Serde;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.ResourceTests;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
@@ -32,6 +46,7 @@ import io.github.zhztheplayer.velox4j.type.RealType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 import io.github.zhztheplayer.velox4j.type.Type;
 
+@RunWith(AutoCloseNativeResources.class)
 public class BaseVectorTest {
   private static MemoryManager memoryManager;
   private static Session session;
@@ -109,5 +124,64 @@ public class BaseVectorTest {
     Assert.assertEquals(9, input2.getSize());
     Assert.assertEquals(
         ResourceTests.readResourceAsString("vector-output/append-2.txt"), input2.toString());
+  }
+
+  @Test
+  public void testSerializeTimestampNanosPrecision() {
+    final BufferAllocator alloc = new RootAllocator(Long.MAX_VALUE);
+    final TimeStampNanoTZVector arrowVector =
+        new TimeStampNanoTZVector(
+            "foo",
+            FieldType.nullable(
+                new ArrowType.Timestamp(org.apache.arrow.vector.types.TimeUnit.NANOSECOND, "UTC")),
+            alloc);
+    arrowVector.setValueCount(2);
+    // Sub-millisecond nanoseconds: a millis-truncating serde would lose the
+    // .456789 part of the fractional seconds.
+    arrowVector.set(0, 123456789L);
+    arrowVector.setNull(1);
+    final BaseVector input = session.arrowOps().fromArrowVector(alloc, arrowVector);
+    arrowVector.close();
+    final BaseVector output =
+        session.baseVectorOps().deserializeOne(BaseVectors.serializeOne(input));
+    BaseVectorTests.assertEquals(input, output);
+  }
+
+  @Test
+  public void testSerializeTypeHeaderCanonical() {
+    final RowVector input = BaseVectorTests.newSampleRowVector(session);
+    final byte[] first = BaseVectors.serializeOne(input);
+    final byte[] second = BaseVectors.serializeOne(input);
+    // The round-tripped vector holds a fresh type instance, so its header
+    // must still equal the original's byte for byte.
+    final BaseVector roundTripped = session.baseVectorOps().deserializeOne(first);
+    final byte[] third = BaseVectors.serializeOne(roundTripped);
+    Assert.assertArrayEquals(typeHeader(first), typeHeader(second));
+    Assert.assertArrayEquals(typeHeader(first), typeHeader(third));
+    // The header is the read-side cache key, so it must be canonical
+    // (every object's keys in sorted order), not just self-consistent. The
+    // check is structural rather than a literal, so a velox upgrade that
+    // changes the type JSON layout does not break it.
+    assertSortedKeys(Serde.parseTree(new String(typeHeader(first), StandardCharsets.UTF_8)));
+  }
+
+  private static void assertSortedKeys(JsonNode node) {
+    if (node.isObject()) {
+      final List<String> names = new ArrayList<>();
+      node.fieldNames().forEachRemaining(names::add);
+      final List<String> sorted = new ArrayList<>(names);
+      Collections.sort(sorted);
+      Assert.assertEquals(sorted, names);
+      names.forEach(name -> assertSortedKeys(node.get(name)));
+    } else if (node.isArray()) {
+      node.forEach(BaseVectorTest::assertSortedKeys);
+    }
+  }
+
+  // The frame's type JSON: magic (4), flags (1), then [int32 typeJsonLen],
+  // then the JSON bytes.
+  private static byte[] typeHeader(byte[] frame) {
+    final int typeJsonLen = ByteBuffer.wrap(frame, 5, 4).order(ByteOrder.nativeOrder()).getInt();
+    return Arrays.copyOfRange(frame, 9, 9 + typeJsonLen);
   }
 }

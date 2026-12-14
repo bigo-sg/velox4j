@@ -29,6 +29,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import io.github.zhztheplayer.velox4j.Velox4j;
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
@@ -47,11 +48,13 @@ import io.github.zhztheplayer.velox4j.plan.TableScanNode;
 import io.github.zhztheplayer.velox4j.query.Query;
 import io.github.zhztheplayer.velox4j.query.SerialTask;
 import io.github.zhztheplayer.velox4j.session.Session;
+import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
 import io.github.zhztheplayer.velox4j.type.BigIntType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 import io.github.zhztheplayer.velox4j.type.TinyIntType;
 
+@RunWith(AutoCloseNativeResources.class)
 public class StatefulRecordMergedRowVectorTest {
   private static final String CONNECTOR_ID = "connector-external-stream";
   private static final String ROW_KIND_COLUMN_NAME = "$row_kind";
@@ -125,6 +128,45 @@ public class StatefulRecordMergedRowVectorTest {
     Assert.assertArrayEquals(new long[] {7, 8, 9}, readBigIntColumn(outputVector, "c"));
     record.close();
     inputVector.close();
+  }
+
+  /**
+   * Mirrors gluten-flink OneInputOperator: drain with advance() only (no waitFor), including
+   * put-after-blocked and a follow-up empty advance for idle-style polling.
+   */
+  @Test
+  public void testPutThenAdvanceWithoutWaitFor() {
+    RowType outputType = new RowType(List.of("c"), List.of(new BigIntType()));
+    TableScanNode scanNode =
+        new TableScanNode(
+            "id-1", outputType, new ExternalStreamTableHandle(CONNECTOR_ID), List.of());
+    StatefulPlanNode planNode = new StatefulPlanNode(scanNode.getId(), scanNode);
+    Query query = new Query(planNode, Config.empty(), ConnectorConfig.empty());
+    SerialTask task = session.queryOps().execute(query);
+    this.task = task;
+    ExternalStreams.BlockingQueue queue = session.externalStreamOps().newBlockingQueue();
+    task.addSplit(scanNode.getId(), new ExternalStreamConnectorSplit(CONNECTOR_ID, queue.id()));
+    task.noMoreSplits(scanNode.getId());
+
+    Assert.assertEquals(UpIterator.State.BLOCKED, task.advance());
+
+    RowVector inputVector = makeAppendOnlyRowVector(new long[] {1, 2, 3});
+    queue.put(inputVector);
+    // gluten-flink calls advance() directly after put; do not waitFor().
+    Assert.assertEquals(UpIterator.State.AVAILABLE, task.advance());
+    StatefulElement element = task.statefulGet();
+    try {
+      Assert.assertTrue(element.isRecord());
+      Assert.assertArrayEquals(
+          new long[] {1, 2, 3}, readBigIntColumn(element.asRecord().getRowVector(), "c"));
+    } finally {
+      element.close();
+    }
+    inputVector.close();
+
+    // Empty drain must keep returning BLOCKED and remain callable (idle polling).
+    Assert.assertEquals(UpIterator.State.BLOCKED, task.advance());
+    Assert.assertEquals(UpIterator.State.BLOCKED, task.advance());
   }
 
   private StatefulRecord runSingleRecordQuery(RowType outputType, RowVector inputVector) {
