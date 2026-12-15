@@ -11,6 +11,11 @@ BUILD_DIR=$BASE_DIR/build
 BUILD_TEST_DIR=$BUILD_DIR/test
 
 # Build C++ so libraries.
+CMAKE_ARGS=()
+if [[ -n "${VELOX4J_VELOX_SOURCE_DIR:-}" ]]
+then
+  CMAKE_ARGS+=("-DVELOX4J_VELOX_SOURCE_DIR=$VELOX4J_VELOX_SOURCE_DIR")
+fi
 cmake \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr/local \
@@ -24,6 +29,7 @@ cmake \
   -DWITH_TOOLS=OFF \
   -DPORTABLE=ON \
   -DWITH_GFLAGS=OFF \
+  "${CMAKE_ARGS[@]}" \
   -S "$SOURCE_DIR" -B "$BUILD_DIR"
 cmake --build "$BUILD_DIR" \
   --target velox4j_query_serde_test velox4j_query_test \
