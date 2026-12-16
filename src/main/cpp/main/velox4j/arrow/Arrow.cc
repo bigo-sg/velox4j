@@ -39,9 +39,42 @@ void flatten(VectorPtr& in) {
   facebook::velox::BaseVector::flattenVector(in);
 }
 
-ArrowOptions makeOptions() {
+// Nanoseconds hold every Flink precision but only span 1677-2262, while
+// microseconds span Flink's whole timestamp range. A vector is exported as
+// nanoseconds when all its timestamps fit, and as microseconds otherwise
+// (timestamps nested in arrays or maps are not inspected and stay
+// microseconds).
+constexpr int64_t kMaxNanosecondSeconds = 9'223'372'036;
+
+bool fitsNanoseconds(const VectorPtr& vector) {
+  const auto& type = vector->type();
+  if (type->isRow()) {
+    for (const auto& child : vector->as<RowVector>()->children()) {
+      if (!fitsNanoseconds(child)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (type->kind() != TypeKind::TIMESTAMP) {
+    return !(type->isArray() || type->isMap());
+  }
+  auto simple = vector->as<SimpleVector<Timestamp>>();
+  for (auto i = 0; i < vector->size(); ++i) {
+    if (!vector->isNullAt(i)) {
+      const auto seconds = simple->valueAt(i).getSeconds();
+      if (seconds > kMaxNanosecondSeconds || seconds < -kMaxNanosecondSeconds) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+ArrowOptions makeOptions(const VectorPtr& vector) {
   ArrowOptions options;
-  options.timestampUnit = static_cast<TimestampUnit>(6);
+  options.timestampUnit =
+      fitsNanoseconds(vector) ? TimestampUnit::kNano : TimestampUnit::kMicro;
   return options;
 }
 } // namespace
@@ -52,7 +85,7 @@ void fromBaseVectorToArrow(
     ArrowArray* cArray) {
   flatten(vector);
   slice(vector);
-  auto options = makeOptions();
+  auto options = makeOptions(vector);
   exportToArrow(vector, *cSchema, options);
   exportToArrow(vector, *cArray, vector->pool(), options);
 }
@@ -61,7 +94,6 @@ VectorPtr fromArrowToBaseVector(
     memory::MemoryPool* pool,
     ArrowSchema* cSchema,
     ArrowArray* cArray) {
-  auto options = makeOptions();
   return importFromArrowAsOwner(*cSchema, *cArray, pool);
 }
 } // namespace velox4j

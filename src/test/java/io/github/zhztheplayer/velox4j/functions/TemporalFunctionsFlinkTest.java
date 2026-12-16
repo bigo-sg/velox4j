@@ -27,7 +27,6 @@ import org.apache.arrow.memory.BufferAllocator;
 import org.apache.arrow.memory.RootAllocator;
 import org.apache.arrow.vector.FieldVector;
 import org.apache.arrow.vector.IntVector;
-import org.apache.arrow.vector.TimeStampMicroVector;
 import org.apache.arrow.vector.VarCharVector;
 import org.apache.arrow.vector.VectorSchemaRoot;
 import org.junit.After;
@@ -125,10 +124,9 @@ public class TemporalFunctionsFlinkTest {
     try (BufferAllocator alloc = new RootAllocator();
         FieldVector fv = Arrow.toArrowVector(alloc, result)) {
       Assert.assertEquals(input.getSize(), fv.getValueCount());
-      TimeStampMicroVector tv = (TimeStampMicroVector) fv;
       long[] values = new long[input.getSize()];
       for (int i = 0; i < input.getSize(); i++) {
-        values[i] = tv.get(i);
+        values[i] = ArrowShims.readNanos(fv, i) / 1_000;
       }
       return values;
     }
