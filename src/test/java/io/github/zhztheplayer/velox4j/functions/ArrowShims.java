@@ -19,8 +19,11 @@ package io.github.zhztheplayer.velox4j.functions;
 import org.apache.arrow.memory.BufferAllocator;
 import org.apache.arrow.memory.RootAllocator;
 import org.apache.arrow.vector.FieldVector;
+import org.apache.arrow.vector.TimeStampVector;
 import org.apache.arrow.vector.VarCharVector;
 import org.apache.arrow.vector.VectorSchemaRoot;
+import org.apache.arrow.vector.types.TimeUnit;
+import org.apache.arrow.vector.types.pojo.ArrowType;
 
 import io.github.zhztheplayer.velox4j.arrow.Arrow;
 import io.github.zhztheplayer.velox4j.data.BaseVector;
@@ -46,16 +49,24 @@ final class ArrowShims {
   }
 
   /** Reads a one-row TIMESTAMP result as {seconds, nanos}. */
-  static long[] readTimestampMicros(BaseVector result) {
+  static long[] readTimestamp(BaseVector result) {
     try (BufferAllocator alloc = new RootAllocator();
         FieldVector fv = Arrow.toArrowVector(alloc, result)) {
-      // velox TIMESTAMP maps to Arrow timestamp[us]; read raw micros.
-      org.apache.arrow.vector.TimeStampMicroVector tv =
-          (org.apache.arrow.vector.TimeStampMicroVector) fv;
-      long micros = tv.get(0);
-      long sec = Math.floorDiv(micros, 1_000_000L);
-      long nanos = Math.floorMod(micros, 1_000_000L) * 1000L;
-      return new long[] {sec, nanos};
+      long nanos = readNanos(fv, 0);
+      return new long[] {
+        Math.floorDiv(nanos, 1_000_000_000L), Math.floorMod(nanos, 1_000_000_000L)
+      };
     }
+  }
+
+  /** Reads one TIMESTAMP value as nanoseconds since epoch; the export unit varies with the data. */
+  static long readNanos(FieldVector fv, int index) {
+    TimeUnit unit = ((ArrowType.Timestamp) fv.getField().getType()).getUnit();
+    long value = ((TimeStampVector) fv).get(index);
+    if (unit == TimeUnit.MICROSECOND) {
+      return value * 1_000L;
+    }
+    assert unit == TimeUnit.NANOSECOND : unit;
+    return value;
   }
 }
