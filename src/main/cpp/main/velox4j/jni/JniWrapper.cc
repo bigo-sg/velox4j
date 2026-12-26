@@ -16,6 +16,7 @@
  */
 
 #include "JniWrapper.h"
+#include <folly/String.h>
 #include <folly/json/json.h>
 #include <velox/common/memory/Memory.h>
 #include <velox/core/PlanNode.h>
@@ -39,6 +40,28 @@ namespace velox4j {
 using namespace facebook::velox;
 
 namespace {
+
+// The Java side carries a checkpoint record as a String, and a JNI string
+// crosses as a C string in modified UTF-8: it ends at a NUL byte and takes
+// no byte above 0x7F. A record is bytes (a keyed state backend's
+// checkpoint stream), so it crosses as hex behind a marker. A string
+// without the marker is a record an earlier version wrote; it is taken
+// over as it is.
+constexpr std::string_view kHexRecordMarker = "hex:";
+
+std::string encodeCheckpointRecord(const std::string& record) {
+  return std::string(kHexRecordMarker) + folly::hexlify(record);
+}
+
+std::string decodeCheckpointRecord(const std::string& record) {
+  if (record.compare(0, kHexRecordMarker.size(), kHexRecordMarker) != 0) {
+    return record;
+  }
+  const auto hex = record.substr(kHexRecordMarker.size());
+  VELOX_CHECK_EQ(hex.size() % 2, 0, "truncated hex checkpoint record");
+  return folly::unhexlify(hex);
+}
+
 const char* kClassName = "io/github/zhztheplayer/velox4j/jni/JniWrapper";
 
 struct QueryExecutorHandle {
@@ -323,7 +346,7 @@ void initializeState(
       auto record = static_cast<jstring>(
           env->GetObjectArrayElement(checkpointRecords, i));
       spotify::jni::JavaString jRecord{env, record};
-      records.push_back(jRecord.get());
+      records.push_back(decodeCheckpointRecord(jRecord.get()));
       env->DeleteLocalRef(record);
     }
   }
@@ -340,7 +363,8 @@ snapshotState(JNIEnv* env, jobject javaThis, jlong itrId, jlong context) {
   jobjectArray result =
       env->NewObjectArray(snapshots.size(), stringClass, nullptr);
   for (size_t i = 0; i < snapshots.size(); ++i) {
-    jstring str = env->NewStringUTF(snapshots[i].c_str());
+    jstring str =
+        env->NewStringUTF(encodeCheckpointRecord(snapshots[i]).c_str());
     env->SetObjectArrayElement(result, i, str);
     env->DeleteLocalRef(str);
   }
@@ -611,6 +635,7 @@ jlong createUpIteratorWithExternalStream(
       ->save(std::make_shared<ExternalStreamAsUpIterator>(es));
   JNI_METHOD_END(-1L)
 }
+
 } // namespace
 
 void JniWrapper::mapFields() {}
