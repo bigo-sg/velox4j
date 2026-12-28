@@ -26,19 +26,20 @@ import io.github.zhztheplayer.velox4j.serializable.ISerializable;
 import io.github.zhztheplayer.velox4j.type.Type;
 
 /**
- * The plan-side declaration of a stateful operator's state key: which input channels make up the
- * user key, and the key column types. It is not a descriptor of a stored state - it carries no
- * state name, value type, TTL or backend choice; those belong to the state descriptors and to
- * {@link KeyedStateBackendParameters}, the task-side half the keyed state is built from together
- * with this spec in the operator's initializeStateBackend. The class name mirrors the C++ plan
- * class and its serde name. Pure serializable plan data.
+ * Java mirror of the velox StateKeySpec: the keyed-state configuration declared by the plan - which
+ * input channels make up the user key and the key column types. Pure plan data; the keyed backend
+ * is built from it in the operator's initializeStateBackend at execution time.
+ *
+ * <p>The wire name is "StateKeySpec" (the velox serde registry name); the Java class keeps the name
+ * KeyedStateSpec because the gluten planner references it by that name.
  */
-public class StateKeySpec extends ISerializable {
+public class KeyedStateSpec extends ISerializable {
+
   private final List<Integer> keyChannels;
   private final List<Type> keyTypes;
 
   @JsonCreator
-  public StateKeySpec(
+  public KeyedStateSpec(
       @JsonProperty("keyChannels") List<Integer> keyChannels,
       @JsonProperty("keyTypes") List<Type> keyTypes) {
     this.keyChannels = keyChannels;
