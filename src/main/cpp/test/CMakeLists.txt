@@ -26,6 +26,13 @@ target_link_libraries(
   velox4j_query_test velox4j_test)
 add_test(velox4j_query_test velox4j_query_test)
 
+add_executable(velox4j_count_flink_registration_test
+               ${TEST_OBJECT_FILES} velox4j/query/CountFlinkRegistrationTest.cc)
+target_link_libraries(
+  velox4j_count_flink_registration_test velox4j_test)
+add_test(velox4j_count_flink_registration_test
+         velox4j_count_flink_registration_test)
+
 add_executable(velox4j_stateful_blocking_test
                ${TEST_OBJECT_FILES} velox4j/query/StatefulBlockingTest.cc)
 target_link_libraries(

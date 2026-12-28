@@ -27,6 +27,7 @@ cmake \
   -S "$SOURCE_DIR" -B "$BUILD_DIR"
 cmake --build "$BUILD_DIR" \
   --target velox4j_query_serde_test velox4j_query_test \
+           velox4j_count_flink_registration_test \
            velox4j_stateful_blocking_test velox4j_blocking_queue_test \
            velox4j_presto_frame_test \
   -j "$NUM_THREADS"
