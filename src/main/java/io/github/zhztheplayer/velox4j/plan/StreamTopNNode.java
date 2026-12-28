@@ -17,11 +17,13 @@
 package io.github.zhztheplayer.velox4j.plan;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import io.github.zhztheplayer.velox4j.stateful.KeyedStateSpec;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 public class StreamTopNNode extends PlanNode {
@@ -29,9 +31,14 @@ public class StreamTopNNode extends PlanNode {
   private final RowType outputType;
   private PlanNode topN;
   PartitionFunctionSpec sortKeySelectorSpec;
+
   private Boolean generateUpdateBefore;
   private Boolean outputRankNumber;
   private Long cacheSize;
+  private final Long rankStart;
+  private final KeyedStateSpec keyedStateSpec;
+  private final RowType inputType;
+  private final Boolean firstN;
 
   @JsonCreator
   public StreamTopNNode(
@@ -42,7 +49,11 @@ public class StreamTopNNode extends PlanNode {
       @JsonProperty("outputType") RowType outputType,
       @JsonProperty("generateUpdateBefore") Boolean generateUpdateBefore,
       @JsonProperty("outputRankNumber") Boolean outputRankNumber,
-      @JsonProperty("cacheSize") Long cacheSize) {
+      @JsonProperty("cacheSize") Long cacheSize,
+      @JsonProperty("rankStart") Long rankStart,
+      @JsonProperty("keyedStateSpec") KeyedStateSpec keyedStateSpec,
+      @JsonProperty("inputType") RowType inputType,
+      @JsonProperty("firstN") Boolean firstN) {
     super(id);
     this.sources = sources;
     this.topN = topN;
@@ -50,7 +61,19 @@ public class StreamTopNNode extends PlanNode {
     this.outputType = outputType;
     this.generateUpdateBefore = generateUpdateBefore;
     this.outputRankNumber = outputRankNumber;
-    this.cacheSize = cacheSize;
+    // The five keys are required: the plan JSON is regenerated per task
+    // over JNI and there is no persisted format, so a missing key is a real
+    // field mismatch between the writer and this mirror and fails loud
+    // instead of deserializing as a default (the C++ side reads them
+    // unconditionally and checks the spec and the input type non-null; the
+    // firstN flag decides the rank operator class, so a silent false would
+    // route a FirstN plan to the Top1 or TopN operator).
+    this.cacheSize = Objects.requireNonNull(cacheSize, "StreamTopNNode.cacheSize is required");
+    this.rankStart = Objects.requireNonNull(rankStart, "StreamTopNNode.rankStart is required");
+    this.keyedStateSpec =
+        Objects.requireNonNull(keyedStateSpec, "StreamTopNNode.keyedStateSpec is required");
+    this.inputType = Objects.requireNonNull(inputType, "StreamTopNNode.inputType is required");
+    this.firstN = Objects.requireNonNull(firstN, "StreamTopNNode.firstN is required");
   }
 
   @Override
@@ -86,5 +109,26 @@ public class StreamTopNNode extends PlanNode {
   @JsonGetter("cacheSize")
   public Long getCacheSize() {
     return cacheSize;
+  }
+
+  @JsonGetter("rankStart")
+  public Long getRankStart() {
+    return rankStart;
+  }
+
+  @JsonGetter("keyedStateSpec")
+  public KeyedStateSpec getKeyedStateSpec() {
+    return keyedStateSpec;
+  }
+
+  @JsonGetter("inputType")
+  public RowType getInputType() {
+    return inputType;
+  }
+
+  /** The FirstN shape flag: the translation identified a single proctime ascending sort key. */
+  @JsonGetter("firstN")
+  public Boolean firstN() {
+    return firstN;
   }
 }
