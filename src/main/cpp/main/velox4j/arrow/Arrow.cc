@@ -39,42 +39,83 @@ void flatten(VectorPtr& in) {
   facebook::velox::BaseVector::flattenVector(in);
 }
 
-// Nanoseconds hold every Flink precision but only span 1677-2262, while
-// microseconds span Flink's whole timestamp range. A vector is exported as
-// nanoseconds when all its timestamps fit, and as microseconds otherwise
-// (timestamps nested in arrays or maps are not inspected and stay
-// microseconds).
-constexpr int64_t kMaxNanosecondSeconds = 9'223'372'036;
+// Nanoseconds hold every Flink precision but only span 1677-2262, microseconds
+// span 292,470 years around 1970 and milliseconds Flink's whole timestamp
+// range. A vector is exported in the finest unit all its timestamps fit in,
+// so the fraction is dropped only where no int64 unit can carry it.
+// Timestamps nested in arrays or maps are not inspected and stay
+// microseconds.
+enum class TimestampUnitChoice : uint8_t { kNano, kMicro, kMilli, kNone };
 
-bool fitsNanoseconds(const VectorPtr& vector) {
+TimestampUnitChoice unitOf(const Timestamp& timestamp) {
+  const int64_t seconds = timestamp.getSeconds();
+  const uint64_t nanos = timestamp.getNanos();
+  // Timestamp::toNanos() multiplies the seconds in an int64 first, so the
+  // last nanosecond below INT64_MIN is left to the microsecond unit.
+  constexpr int64_t kMaxNanosecondSeconds = 9'223'372'036;
+  if (seconds >= -kMaxNanosecondSeconds && seconds <= kMaxNanosecondSeconds &&
+      (seconds < kMaxNanosecondSeconds || nanos <= 854'775'807)) {
+    return TimestampUnitChoice::kNano;
+  }
+  const __int128 micros =
+      static_cast<__int128>(seconds) * 1'000'000 + nanos / 1'000;
+  if (micros >= INT64_MIN && micros <= INT64_MAX) {
+    return TimestampUnitChoice::kMicro;
+  }
+  const __int128 millis =
+      static_cast<__int128>(seconds) * 1'000 + nanos / 1'000'000;
+  if (millis >= INT64_MIN && millis <= INT64_MAX) {
+    return TimestampUnitChoice::kMilli;
+  }
+  return TimestampUnitChoice::kNone;
+}
+
+TimestampUnitChoice coarser(
+    TimestampUnitChoice left,
+    TimestampUnitChoice right) {
+  return left > right ? left : right;
+}
+
+// The finest unit every timestamp of the vector fits in.
+TimestampUnitChoice unitOf(const VectorPtr& vector) {
   const auto& type = vector->type();
   if (type->isRow()) {
+    auto unit = TimestampUnitChoice::kNano;
     for (const auto& child : vector->as<RowVector>()->children()) {
-      if (!fitsNanoseconds(child)) {
-        return false;
-      }
+      unit = coarser(unit, unitOf(child));
     }
-    return true;
+    return unit;
   }
   if (type->kind() != TypeKind::TIMESTAMP) {
-    return !(type->isArray() || type->isMap());
+    return type->isArray() || type->isMap() ? TimestampUnitChoice::kMicro
+                                            : TimestampUnitChoice::kNano;
   }
   auto simple = vector->as<SimpleVector<Timestamp>>();
+  auto unit = TimestampUnitChoice::kNano;
   for (auto i = 0; i < vector->size(); ++i) {
     if (!vector->isNullAt(i)) {
-      const auto seconds = simple->valueAt(i).getSeconds();
-      if (seconds > kMaxNanosecondSeconds || seconds < -kMaxNanosecondSeconds) {
-        return false;
-      }
+      unit = coarser(unit, unitOf(simple->valueAt(i)));
     }
   }
-  return true;
+  return unit;
 }
 
 ArrowOptions makeOptions(const VectorPtr& vector) {
   ArrowOptions options;
-  options.timestampUnit =
-      fitsNanoseconds(vector) ? TimestampUnit::kNano : TimestampUnit::kMicro;
+  switch (unitOf(vector)) {
+    case TimestampUnitChoice::kNano:
+      options.timestampUnit = TimestampUnit::kNano;
+      break;
+    case TimestampUnitChoice::kMicro:
+      options.timestampUnit = TimestampUnit::kMicro;
+      break;
+    case TimestampUnitChoice::kMilli:
+      options.timestampUnit = TimestampUnit::kMilli;
+      break;
+    case TimestampUnitChoice::kNone:
+      VELOX_USER_FAIL(
+          "A timestamp in the result is outside the range Arrow can carry");
+  }
   return options;
 }
 } // namespace
