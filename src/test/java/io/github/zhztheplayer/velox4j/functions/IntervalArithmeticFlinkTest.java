@@ -111,6 +111,6 @@ public class IntervalArithmeticFlinkTest {
     Evaluation eval = new Evaluation(expr, Config.empty(), ConnectorConfig.empty());
     Evaluator evaluator = session.evaluationOps().createEvaluator(eval);
     BaseVector result = evaluator.eval(sv, input);
-    return ArrowShims.readTimestampMicros(result);
+    return ArrowShims.readTimestamp(result);
   }
 }
