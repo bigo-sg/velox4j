@@ -28,10 +28,10 @@ public class TimestampType extends Type {
   private final Boolean localZoned;
 
   public TimestampType() {
-    this(null, null);
+    this(null, null, null);
   }
 
-  public TimestampType(Integer precision, Boolean localZoned) {
+  public TimestampType(int precision, boolean localZoned) {
     this(precision, localZoned, null);
   }
 
@@ -47,9 +47,10 @@ public class TimestampType extends Type {
             : null;
   }
 
+  // Flink's default TIMESTAMP precision for a type without the metadata.
   @JsonIgnore
   public int getPrecision() {
-    return precision == null ? 0 : precision;
+    return precision == null ? 6 : precision;
   }
 
   @JsonGetter("precision")

@@ -109,6 +109,10 @@ public class TypeSerdeTest {
   @Test
   public void testTimestampType() {
     SerdeTests.testISerializableRoundTrip(new TimestampType());
+    Assert.assertEquals(6, new TimestampType().getPrecision());
+    Assert.assertFalse(new TimestampType().isLocalZoned());
+    Assert.assertEquals(3, new TimestampType(3, true).getPrecision());
+    Assert.assertTrue(new TimestampType(3, true).isLocalZoned());
     SerdeTests.testISerializableRoundTrip(new FlinkTimestampType(6));
     SerdeTests.testISerializableRoundTrip(new FlinkTimestampLtzType(9));
     final TimestampType timestampType =
