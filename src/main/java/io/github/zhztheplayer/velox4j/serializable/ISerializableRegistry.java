@@ -40,6 +40,7 @@ import io.github.zhztheplayer.velox4j.plan.GroupWindowAggregationNode;
 import io.github.zhztheplayer.velox4j.plan.GroupWindowAggsHandlerNode;
 import io.github.zhztheplayer.velox4j.plan.HashJoinNode;
 import io.github.zhztheplayer.velox4j.plan.HashPartitionFunctionSpec;
+import io.github.zhztheplayer.velox4j.plan.IndexLookupJoinNode;
 import io.github.zhztheplayer.velox4j.plan.KeyGroupPartitionFunctionSpec;
 import io.github.zhztheplayer.velox4j.plan.LimitNode;
 import io.github.zhztheplayer.velox4j.plan.LocalPartitionNode;
@@ -187,6 +188,8 @@ public final class ISerializableRegistry {
     NAME_REGISTRY.registerClass("PrintTableHandle", PrintTableHandle.class);
     NAME_REGISTRY.registerClass("FromElementsTableHandle", FromElementsTableHandle.class);
     NAME_REGISTRY.registerClass("FromElementsConnectorSplit", FromElementsConnectorSplit.class);
+    NAME_REGISTRY.registerClass("LookupCsvTableHandle", LookupCsvTableHandle.class);
+    NAME_REGISTRY.registerClass("LookupCsvColumnHandle", LookupCsvColumnHandle.class);
   }
 
   private static void registerFilters() {
@@ -202,6 +205,7 @@ public final class ISerializableRegistry {
     NAME_REGISTRY.registerClass("ProjectNode", ProjectNode.class);
     NAME_REGISTRY.registerClass("FilterNode", FilterNode.class);
     NAME_REGISTRY.registerClass("HashJoinNode", HashJoinNode.class);
+    NAME_REGISTRY.registerClass("IndexLookupJoinNode", IndexLookupJoinNode.class);
     NAME_REGISTRY.registerClass("OrderByNode", OrderByNode.class);
     NAME_REGISTRY.registerClass("LimitNode", LimitNode.class);
     NAME_REGISTRY.registerClass("TableWriteNode", TableWriteNode.class);
