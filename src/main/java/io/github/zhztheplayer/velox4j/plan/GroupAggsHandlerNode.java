@@ -17,33 +17,55 @@
 package io.github.zhztheplayer.velox4j.plan;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.base.Preconditions;
 
+import io.github.zhztheplayer.velox4j.aggregate.Aggregate;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 public class GroupAggsHandlerNode extends PlanNode {
+  private final RowType inputType;
   private final RowType outputType;
+  private final List<Aggregate> aggregates;
   private final boolean generateUpdateBefore;
   private final boolean needRetraction;
 
   @JsonCreator
   public GroupAggsHandlerNode(
       @JsonProperty("id") String id,
+      @JsonProperty("inputType") RowType inputType,
       @JsonProperty("outputType") RowType outputType,
+      @JsonProperty("aggregates") List<Aggregate> aggregates,
       @JsonProperty("generateUpdateBefore") boolean generateUpdateBefore,
       @JsonProperty("needRetraction") boolean needRetraction) {
-    super(id);
-    this.outputType = outputType;
+    super(Preconditions.checkNotNull(id, "id is required"));
+    this.inputType = Preconditions.checkNotNull(inputType, "inputType is required");
+    this.outputType = Preconditions.checkNotNull(outputType, "outputType is required");
+    Preconditions.checkNotNull(aggregates, "aggregates is required");
+    Preconditions.checkArgument(
+        aggregates.stream().allMatch(Objects::nonNull), "aggregates must not contain null entries");
+    this.aggregates = List.copyOf(aggregates);
     this.generateUpdateBefore = generateUpdateBefore;
     this.needRetraction = needRetraction;
+  }
+
+  @JsonGetter("inputType")
+  public RowType getInputType() {
+    return inputType;
   }
 
   @JsonGetter("outputType")
   public RowType getOutputType() {
     return outputType;
+  }
+
+  @JsonGetter("aggregates")
+  public List<Aggregate> getAggregates() {
+    return aggregates;
   }
 
   @JsonGetter("generateUpdateBefore")
