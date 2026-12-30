@@ -26,7 +26,6 @@ import org.apache.arrow.vector.BigIntVector;
 import org.apache.arrow.vector.FieldVector;
 import org.apache.arrow.vector.Float8Vector;
 import org.apache.arrow.vector.IntVector;
-import org.apache.arrow.vector.TimeStampMicroVector;
 import org.apache.arrow.vector.VarCharVector;
 import org.apache.arrow.vector.VectorSchemaRoot;
 import org.apache.arrow.vector.table.Table;
@@ -199,7 +198,6 @@ public class ToTimestampFlinkTest {
     try (BufferAllocator alloc = new RootAllocator();
         FieldVector fv = Arrow.toArrowVector(alloc, result)) {
       Assert.assertEquals(expected.length, fv.getValueCount());
-      final TimeStampMicroVector ts = (TimeStampMicroVector) fv;
       for (int i = 0; i < expected.length; i++) {
         if (expected[i] == null) {
           Assert.assertTrue("Row " + i + " should be null", fv.isNull(i));
@@ -207,8 +205,8 @@ public class ToTimestampFlinkTest {
           Assert.assertFalse("Row " + i + " should be non-null", fv.isNull(i));
           Assert.assertEquals(
               "Row " + i + " timestamp mismatch",
-              expected[i][0] * 1_000_000L + expected[i][1] / 1_000L,
-              ts.get(i));
+              expected[i][0] * 1_000_000_000L + expected[i][1],
+              ArrowShims.readNanos(fv, i));
         }
       }
     }
