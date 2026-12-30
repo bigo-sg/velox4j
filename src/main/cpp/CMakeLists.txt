@@ -75,7 +75,7 @@ file(STRINGS ${VELOX_REF_HASH_FILE} VELOX_SOURCE_URL_MD5)
 if(VELOX4J_VELOX_SOURCE_DIR)
   cpmaddpackage(NAME velox SOURCE_DIR ${VELOX4J_VELOX_SOURCE_DIR})
 else()
-  set(VELOX_SOURCE_URL "https://github.com/bigo-sg/velox.git")
+  set(VELOX_SOURCE_URL "https://github.com/wud-if/velox.git")
   cpmaddpackage(
     NAME
     velox

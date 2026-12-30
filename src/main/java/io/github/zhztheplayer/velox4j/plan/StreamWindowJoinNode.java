@@ -23,81 +23,77 @@ import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.base.Preconditions;
 
+import io.github.zhztheplayer.velox4j.join.JoinType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 public class StreamWindowJoinNode extends PlanNode {
   private final List<PlanNode> sources;
-  private final PartitionFunctionSpec leftPartFuncSpec;
-  private final PartitionFunctionSpec rightPartFuncSpec;
   private final NestedLoopJoinNode probe;
   private final RowType outputType;
-  private final int numPartitions;
   private final int leftWindowEndIndex;
   private final int rightWindowEndIndex;
+  private final List<Integer> leftKeyChannels;
+  private final List<Integer> rightKeyChannels;
+  private final int shiftTimeZone;
+  private final JoinType joinType;
 
   public StreamWindowJoinNode(
       String id,
       PlanNode leftInput,
       PlanNode rightInput,
-      PartitionFunctionSpec leftPartFuncSpec,
-      PartitionFunctionSpec rightPartFuncSpec,
       NestedLoopJoinNode probe,
       RowType outputType,
-      int numPartitions,
       int leftWindowEndIndex,
-      int rightWindowEndIndex) {
+      int rightWindowEndIndex,
+      List<Integer> leftKeyChannels,
+      List<Integer> rightKeyChannels,
+      int shiftTimeZone,
+      JoinType joinType) {
     super(id);
     this.sources = List.of(leftInput, rightInput);
-    this.leftPartFuncSpec = leftPartFuncSpec;
-    this.rightPartFuncSpec = rightPartFuncSpec;
     this.probe = probe;
     this.outputType = outputType;
-    this.numPartitions = numPartitions;
     this.leftWindowEndIndex = leftWindowEndIndex;
     this.rightWindowEndIndex = rightWindowEndIndex;
+    this.leftKeyChannels = leftKeyChannels;
+    this.rightKeyChannels = rightKeyChannels;
+    this.shiftTimeZone = shiftTimeZone;
+    this.joinType = joinType;
   }
 
   @JsonCreator
   private static StreamWindowJoinNode create(
       @JsonProperty("id") String id,
       @JsonProperty("sources") List<PlanNode> sources,
-      @JsonProperty("leftPartFuncSpec") PartitionFunctionSpec leftPartFuncSpec,
-      @JsonProperty("rightPartFuncSpec") PartitionFunctionSpec rightPartFuncSpec,
       @JsonProperty("probe") NestedLoopJoinNode probe,
       @JsonProperty("outputType") RowType outputType,
-      @JsonProperty("numPartitions") int numPartitions,
       @JsonProperty("leftWindowEndIndex") int leftWindowEndIndex,
-      @JsonProperty("rightWindowEndIndex") int rightWindowEndIndex) {
+      @JsonProperty("rightWindowEndIndex") int rightWindowEndIndex,
+      @JsonProperty(value = "leftKeyChannels", defaultValue = "[]") List<Integer> leftKeyChannels,
+      @JsonProperty(value = "rightKeyChannels", defaultValue = "[]") List<Integer> rightKeyChannels,
+      @JsonProperty(value = "shiftTimeZone", defaultValue = "0") int shiftTimeZone,
+      @JsonProperty("joinType") JoinType joinType) {
     Preconditions.checkArgument(
         sources.size() == 2,
-        "NestedLoopJoinNode should have 2 sources, but has %s",
+        "StreamWindowJoinNode should have 2 sources, but has %s",
         sources.size());
     return new StreamWindowJoinNode(
         id,
         sources.get(0),
         sources.get(1),
-        leftPartFuncSpec,
-        rightPartFuncSpec,
         probe,
         outputType,
-        numPartitions,
         leftWindowEndIndex,
-        rightWindowEndIndex);
+        rightWindowEndIndex,
+        leftKeyChannels,
+        rightKeyChannels,
+        shiftTimeZone,
+        joinType);
   }
 
   @Override
   protected List<PlanNode> getSources() {
     return sources;
-  }
-
-  @JsonGetter("leftPartFuncSpec")
-  public PartitionFunctionSpec getLeftPartFuncSpec() {
-    return leftPartFuncSpec;
-  }
-
-  @JsonGetter("rightPartFuncSpec")
-  public PartitionFunctionSpec getRightPartFuncSpec() {
-    return rightPartFuncSpec;
   }
 
   @JsonGetter("probe")
@@ -110,11 +106,6 @@ public class StreamWindowJoinNode extends PlanNode {
     return outputType;
   }
 
-  @JsonGetter("numPartitions")
-  public int getNumPartitions() {
-    return numPartitions;
-  }
-
   @JsonGetter("leftWindowEndIndex")
   public int getLeftWindowEndIndex() {
     return leftWindowEndIndex;
@@ -123,5 +114,25 @@ public class StreamWindowJoinNode extends PlanNode {
   @JsonGetter("rightWindowEndIndex")
   public int getRightWindowEndIndex() {
     return rightWindowEndIndex;
+  }
+
+  @JsonGetter("leftKeyChannels")
+  public List<Integer> getLeftKeyChannels() {
+    return leftKeyChannels;
+  }
+
+  @JsonGetter("rightKeyChannels")
+  public List<Integer> getRightKeyChannels() {
+    return rightKeyChannels;
+  }
+
+  @JsonGetter("shiftTimeZone")
+  public int getShiftTimeZone() {
+    return shiftTimeZone;
+  }
+
+  @JsonGetter("joinType")
+  public JoinType getJoinType() {
+    return joinType;
   }
 }
