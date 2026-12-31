@@ -37,9 +37,11 @@ import io.github.zhztheplayer.velox4j.plan.FilterNode;
 import io.github.zhztheplayer.velox4j.plan.HashJoinNode;
 import io.github.zhztheplayer.velox4j.plan.KeyGroupPartitionFunctionSpec;
 import io.github.zhztheplayer.velox4j.plan.LimitNode;
+import io.github.zhztheplayer.velox4j.plan.NestedLoopJoinNode;
 import io.github.zhztheplayer.velox4j.plan.OrderByNode;
 import io.github.zhztheplayer.velox4j.plan.PlanNode;
 import io.github.zhztheplayer.velox4j.plan.ProjectNode;
+import io.github.zhztheplayer.velox4j.plan.StreamJoinNode;
 import io.github.zhztheplayer.velox4j.plan.StreamRecordTimestampInserterNode;
 import io.github.zhztheplayer.velox4j.plan.TableScanWithWatermarkNode;
 import io.github.zhztheplayer.velox4j.plan.TableWriteNode;
@@ -47,8 +49,10 @@ import io.github.zhztheplayer.velox4j.plan.ValuesNode;
 import io.github.zhztheplayer.velox4j.plan.WatermarkPushDownSpec;
 import io.github.zhztheplayer.velox4j.session.Session;
 import io.github.zhztheplayer.velox4j.sort.SortOrder;
+import io.github.zhztheplayer.velox4j.stateful.StateKeySpec;
 import io.github.zhztheplayer.velox4j.test.AutoCloseNativeResources;
 import io.github.zhztheplayer.velox4j.test.Velox4jTests;
+import io.github.zhztheplayer.velox4j.type.BigIntType;
 import io.github.zhztheplayer.velox4j.type.IntegerType;
 import io.github.zhztheplayer.velox4j.type.RowType;
 import io.github.zhztheplayer.velox4j.variant.BooleanValue;
@@ -149,6 +153,31 @@ public class PlanNodeSerdeTest {
     final StreamRecordTimestampInserterNode inserter =
         new StreamRecordTimestampInserterNode("id-3", null, project, 0);
     SerdeTests.testISerializableRoundTrip(inserter);
+  }
+
+  @Test
+  public void testStreamJoinNode() {
+    final RowType leftType = new RowType(List.of("l"), List.of(new BigIntType()));
+    final RowType rightType =
+        new RowType(List.of("v", "r"), List.of(new IntegerType(), new BigIntType()));
+    final RowType joinedType =
+        new RowType(
+            List.of("l", "v", "r"), List.of(new BigIntType(), new IntegerType(), new BigIntType()));
+    final PlanNode left = SerdeTests.newSampleTableScanNode("id-1", leftType);
+    final PlanNode right = SerdeTests.newSampleTableScanNode("id-2", rightType);
+    final NestedLoopJoinNode probe =
+        new NestedLoopJoinNode("id-4", JoinType.INNER, null, left, right, joinedType);
+    final PlanNode join =
+        new StreamJoinNode(
+            "id-3",
+            left,
+            right,
+            probe,
+            joinedType,
+            new StateKeySpec(List.of(0), List.of(new BigIntType())),
+            new StateKeySpec(List.of(1), List.of(new BigIntType())),
+            List.of(true));
+    SerdeTests.testISerializableRoundTrip(join);
   }
 
   @Test

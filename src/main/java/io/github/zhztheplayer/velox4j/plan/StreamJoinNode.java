@@ -23,71 +23,60 @@ import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.base.Preconditions;
 
+import io.github.zhztheplayer.velox4j.stateful.StateKeySpec;
 import io.github.zhztheplayer.velox4j.type.RowType;
 
 public class StreamJoinNode extends PlanNode {
   private final List<PlanNode> sources;
-  private final PartitionFunctionSpec leftPartFuncSpec;
-  private final PartitionFunctionSpec rightPartFuncSpec;
   private final NestedLoopJoinNode probe;
   private final RowType outputType;
-  private final int numPartitions;
+  private final StateKeySpec leftKeyedStateSpec;
+  private final StateKeySpec rightKeyedStateSpec;
+  private final List<Boolean> filterNullKeys;
 
   public StreamJoinNode(
       String id,
       PlanNode leftInput,
       PlanNode rightInput,
-      PartitionFunctionSpec leftPartFuncSpec,
-      PartitionFunctionSpec rightPartFuncSpec,
       NestedLoopJoinNode probe,
       RowType outputType,
-      int numPartitions) {
+      StateKeySpec leftKeyedStateSpec,
+      StateKeySpec rightKeyedStateSpec,
+      List<Boolean> filterNullKeys) {
     super(id);
     this.sources = List.of(leftInput, rightInput);
-    this.leftPartFuncSpec = leftPartFuncSpec;
-    this.rightPartFuncSpec = rightPartFuncSpec;
     this.probe = probe;
     this.outputType = outputType;
-    this.numPartitions = numPartitions;
+    this.leftKeyedStateSpec = leftKeyedStateSpec;
+    this.rightKeyedStateSpec = rightKeyedStateSpec;
+    this.filterNullKeys = filterNullKeys;
   }
 
   @JsonCreator
   private static StreamJoinNode create(
       @JsonProperty("id") String id,
       @JsonProperty("sources") List<PlanNode> sources,
-      @JsonProperty("leftPartFuncSpec") PartitionFunctionSpec leftPartFuncSpec,
-      @JsonProperty("rightPartFuncSpec") PartitionFunctionSpec rightPartFuncSpec,
       @JsonProperty("probe") NestedLoopJoinNode probe,
       @JsonProperty("outputType") RowType outputType,
-      @JsonProperty("numPartitions") int numPartitions) {
+      @JsonProperty("leftKeyedStateSpec") StateKeySpec leftKeyedStateSpec,
+      @JsonProperty("rightKeyedStateSpec") StateKeySpec rightKeyedStateSpec,
+      @JsonProperty("filterNullKeys") List<Boolean> filterNullKeys) {
     Preconditions.checkArgument(
-        sources.size() == 2,
-        "NestedLoopJoinNode should have 2 sources, but has %s",
-        sources.size());
+        sources.size() == 2, "StreamJoinNode should have 2 sources, but has %s", sources.size());
     return new StreamJoinNode(
         id,
         sources.get(0),
         sources.get(1),
-        leftPartFuncSpec,
-        rightPartFuncSpec,
         probe,
         outputType,
-        numPartitions);
+        leftKeyedStateSpec,
+        rightKeyedStateSpec,
+        filterNullKeys);
   }
 
   @Override
   protected List<PlanNode> getSources() {
     return sources;
-  }
-
-  @JsonGetter("leftPartFuncSpec")
-  public PartitionFunctionSpec getLeftPartFuncSpec() {
-    return leftPartFuncSpec;
-  }
-
-  @JsonGetter("rightPartFuncSpec")
-  public PartitionFunctionSpec getRightPartFuncSpec() {
-    return rightPartFuncSpec;
   }
 
   @JsonGetter("probe")
@@ -100,8 +89,18 @@ public class StreamJoinNode extends PlanNode {
     return outputType;
   }
 
-  @JsonGetter("numPartitions")
-  public int getNumPartitions() {
-    return numPartitions;
+  @JsonGetter("leftKeyedStateSpec")
+  public StateKeySpec getLeftKeyedStateSpec() {
+    return leftKeyedStateSpec;
+  }
+
+  @JsonGetter("rightKeyedStateSpec")
+  public StateKeySpec getRightKeyedStateSpec() {
+    return rightKeyedStateSpec;
+  }
+
+  @JsonGetter("filterNullKeys")
+  public List<Boolean> getFilterNullKeys() {
+    return filterNullKeys;
   }
 }
