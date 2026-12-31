@@ -17,33 +17,62 @@
 package io.github.zhztheplayer.velox4j.plan;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.base.Preconditions;
 
+import io.github.zhztheplayer.velox4j.stateful.StateKeySpec;
 import io.github.zhztheplayer.velox4j.type.RowType;
+import io.github.zhztheplayer.velox4j.type.Type;
 
 public class GroupAggregationNode extends PlanNode {
   private final PlanNode aggregation;
-  private final PartitionFunctionSpec keySelectorSpec;
+  private final StateKeySpec stateKeySpec;
   private final RowType outputType;
 
   @JsonCreator
   public GroupAggregationNode(
       @JsonProperty("id") String id,
       @JsonProperty("aggregation") PlanNode aggregation,
-      @JsonProperty("keySelectorSpec") PartitionFunctionSpec keySelectorSpec,
+      @JsonProperty("stateKeySpec") StateKeySpec stateKeySpec,
       @JsonProperty("outputType") RowType outputType) {
-    super(id);
+    super(Preconditions.checkNotNull(id, "id is required"));
+    Preconditions.checkArgument(
+        aggregation instanceof GroupAggsHandlerNode, "aggregation must be a GroupAggsHandlerNode");
     this.aggregation = aggregation;
-    this.keySelectorSpec = keySelectorSpec;
-    this.outputType = outputType;
+    this.outputType = Preconditions.checkNotNull(outputType, "outputType is required");
+    this.stateKeySpec = Preconditions.checkNotNull(stateKeySpec, "stateKeySpec is required");
+
+    final List<Integer> channels =
+        Preconditions.checkNotNull(
+            stateKeySpec.getKeyChannels(), "stateKeySpec.keyChannels is required");
+    final List<Type> types =
+        Preconditions.checkNotNull(stateKeySpec.getKeyTypes(), "stateKeySpec.keyTypes is required");
+    Preconditions.checkArgument(
+        channels.size() == types.size(),
+        "Expected one type per key channel, got %s channels and %s types",
+        channels.size(),
+        types.size());
+    Preconditions.checkArgument(
+        channels.stream().allMatch(Objects::nonNull) && types.stream().allMatch(Objects::nonNull),
+        "stateKeySpec key channels and types must not contain null entries");
+
+    final GroupAggsHandlerNode handler = (GroupAggsHandlerNode) aggregation;
+    final int expectedColumns = channels.size() + handler.getAggregates().size();
+    Preconditions.checkArgument(
+        handler.getOutputType().size() == expectedColumns && outputType.size() == expectedColumns,
+        "Expected %s output columns (keys plus aggregates), got %s in handler and %s in group",
+        expectedColumns,
+        handler.getOutputType().size(),
+        outputType.size());
   }
 
-  @JsonGetter("keySelectorSpec")
-  public PartitionFunctionSpec getKeySelectorSpec() {
-    return keySelectorSpec;
+  @JsonGetter("stateKeySpec")
+  public StateKeySpec getStateKeySpec() {
+    return stateKeySpec;
   }
 
   @JsonGetter("aggregation")
