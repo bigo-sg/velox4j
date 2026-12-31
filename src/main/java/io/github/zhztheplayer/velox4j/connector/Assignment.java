@@ -16,11 +16,16 @@
 */
 package io.github.zhztheplayer.velox4j.connector;
 
+import java.io.Serializable;
+
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-public class Assignment {
+/**
+ * A column of a table scan and the column handle it reads; part of the plan the operator carries.
+ */
+public class Assignment implements Serializable {
   private final String assign;
   private final ColumnHandle columnHandle;
 

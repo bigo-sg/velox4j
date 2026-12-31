@@ -46,6 +46,7 @@
 #include <velox/experimental/stateful/InternalTimerService.h>
 #include <velox/experimental/stateful/StatefulOperator.h>
 #include <velox/experimental/stateful/StatefulPlanNode.h>
+#include <velox/experimental/stateful/lookup/LookupCsvConnector.h>
 #include <velox/experimental/stateful/state/StateBackend.h>
 #include <velox/experimental/stateful/state/rocksdb/RocksDBStateBackend.h>
 #include <velox/experimental/stateful/udf/Register.h>
@@ -169,6 +170,12 @@ void registerConnectors() {
           std::make_shared<facebook::velox::config::ConfigBase>(
               std::unordered_map<std::string, std::string>()),
           nullptr));
+  // lookup-csv: the bounded CSV side input served through IndexLookupJoin.
+  stateful::registerLookupCsvSerDe();
+  connector::registerConnector(std::make_shared<stateful::LookupCsvConnector>(
+      "connector-lookup-csv",
+      std::make_shared<facebook::velox::config::ConfigBase>(
+          std::unordered_map<std::string, std::string>())));
 }
 
 void initForSpark() {
